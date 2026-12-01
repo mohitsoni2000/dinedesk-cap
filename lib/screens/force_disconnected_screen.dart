@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../data/providers.dart';
 import '../theme/tokens.dart';
+import '../widgets/discover_pairing_sheet.dart';
 import '../widgets/liquid_chrome.dart';
 
 class ForceDisconnectedScreen extends ConsumerWidget {
@@ -14,9 +15,11 @@ class ForceDisconnectedScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Scaffold(
-      backgroundColor: AppColors.ink,
-      body: SafeArea(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppPalette.dark.systemUiOverlayStyle,
+      child: Scaffold(
+        backgroundColor: AppColors.ink,
+        body: SafeArea(
         child: Stack(
           children: [
             if (context.canPop())
@@ -48,11 +51,11 @@ class ForceDisconnectedScreen extends ConsumerWidget {
                         width: 64,
                         height: 64,
                         decoration: BoxDecoration(
-                          color: AppColors.danger.withValues(alpha: 0.18),
+                          color: AppPalette.dark.dangerBg,
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(Icons.power_off_rounded,
-                            color: AppColors.danger, size: 32),
+                        child: Icon(Icons.power_off_rounded,
+                            color: AppPalette.dark.dangerText, size: 32),
                       ),
                       const SizedBox(height: 20),
                       Text(
@@ -63,7 +66,7 @@ class ForceDisconnectedScreen extends ConsumerWidget {
                       const SizedBox(height: 8),
                       Text(
                         'A manager signed this device out, or your seat was given to another '
-                        'phone. Scan the pairing QR again to continue.',
+                        'phone. Scan a QR or sign back in with your Phone / EMP ID to continue.',
                         textAlign: TextAlign.center,
                         style: AppTypography.bodyMd.copyWith(
                             color: Colors.white.withValues(alpha: 0.7)),
@@ -83,6 +86,28 @@ class ForceDisconnectedScreen extends ConsumerWidget {
                           context.go('/scan');
                         },
                       ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            unawaited(DiscoverPairingSheet.show(context));
+                          },
+                          icon: const Icon(Icons.badge_outlined, size: 18),
+                          label: const Text('Log in with Phone / EMP ID'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            minimumSize:
+                                const Size.fromHeight(AppTouchTargets.minimum),
+                            side: BorderSide(
+                                color: Colors.white.withValues(alpha: 0.24)),
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: BorderRadius.all(AppRadii.md),
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -90,6 +115,7 @@ class ForceDisconnectedScreen extends ConsumerWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

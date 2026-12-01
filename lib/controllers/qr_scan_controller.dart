@@ -170,6 +170,7 @@ class QrScanNotifier extends StateNotifier<QrScanState> {
     state = state.copyWith(
       error: err,
       stage: ScanStage.idle,
+      processing: true,
       shakeTrigger: state.shakeTrigger + 1,
     );
 

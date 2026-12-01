@@ -12,6 +12,7 @@ import '../services/entry_ticket_service.dart';
 import '../services/offline_guard.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_card.dart';
+import '../widgets/app_input_box.dart';
 import '../widgets/dynamic_toast.dart';
 import '../widgets/gate/gate_offline_strip.dart';
 import '../widgets/gate/ticket_qr_sheet.dart';
@@ -192,21 +193,17 @@ class _TicketRecentScreenState extends ConsumerState<TicketRecentScreen> {
                         _StatsRow(stats: recent.stats),
                         const SizedBox(height: 12),
                       ],
-                      Container(
-                        decoration: BoxDecoration(
-                          color: palette.surface,
-                          borderRadius: const BorderRadius.all(AppRadii.sm),
-                          border:
-                              Border.all(color: palette.hairline, width: 1.5),
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      AppInputBox(
                         child: TextField(
                           controller: _search,
                           onChanged: _onSearch,
                           maxLength: 40,
+                          cursorColor: palette.terraText,
                           textInputAction: TextInputAction.search,
                           decoration: const InputDecoration(
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
                             icon: Icon(Icons.search, size: 20),
                             hintText: 'Ticket no., guest or phone',
                             counterText: '',
@@ -233,7 +230,7 @@ class _TicketRecentScreenState extends ConsumerState<TicketRecentScreen> {
                           child: Text(_error!,
                               textAlign: TextAlign.center,
                               style: AppTypography.bodyMd
-                                  .copyWith(color: AppColors.danger)),
+                                  .copyWith(color: palette.dangerText)),
                         )
                       else if (recent == null && _loading)
                         const Padding(
@@ -318,11 +315,19 @@ class _RecentRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final (label, color) = switch (row.status) {
-      TicketStatus.issued => ('Not entered', AppColors.info),
-      TicketStatus.checkedIn => ('Entered', AppColors.success),
-      TicketStatus.cancelled => ('Cancelled', AppColors.danger),
-      TicketStatus.unknown => ('—', palette.ink50),
+    final (label, bg, fg) = switch (row.status) {
+      TicketStatus.issued => ('Not entered', palette.infoBg, palette.infoText),
+      TicketStatus.checkedIn => (
+          'Entered',
+          palette.successBg,
+          palette.successText
+        ),
+      TicketStatus.cancelled => (
+          'Cancelled',
+          palette.dangerBg,
+          palette.dangerText
+        ),
+      TicketStatus.unknown => ('—', palette.ink05, palette.ink50),
     };
     final issued = row.issuedAt;
     final entered = row.checkedInAt;
@@ -352,12 +357,12 @@ class _RecentRow extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.12),
+                      color: bg,
                       borderRadius: const BorderRadius.all(AppRadii.pill),
                     ),
                     child: Text(label,
-                        style: AppTypography.caption.copyWith(
-                            color: color, fontWeight: FontWeight.w700)),
+                        style: AppTypography.caption
+                            .copyWith(color: fg, fontWeight: FontWeight.w700)),
                   ),
                 ]),
                 const SizedBox(height: 2),

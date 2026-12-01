@@ -397,7 +397,7 @@ class _SpyBiometric extends BiometricService {
   }
 
   @override
-  Future<String?> unlock() async {
+  Future<String?> unlock({String reason = 'Unlock your shift'}) async {
     unlocks++;
     return passes ? '1234' : null;
   }

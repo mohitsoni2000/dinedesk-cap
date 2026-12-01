@@ -265,4 +265,77 @@ void main() {
       expect(units(cart), 3);
     });
   });
+
+  group('note application and in-place editing', () {
+    test('mergeCartNote avoids duplicating segments', () {
+      expect(mergeCartNote('', 'Less Spicy'), 'Less Spicy');
+      expect(mergeCartNote('Less Spicy', ''), 'Less Spicy');
+      expect(mergeCartNote('Less Spicy', 'Less Spicy'), 'Less Spicy');
+      expect(
+        mergeCartNote('Crispy, Less Spicy', 'Less Spicy, Serve First'),
+        'Crispy, Less Spicy, Serve First',
+      );
+    });
+
+    test('updateCustomByUid updates in place without reordering the cart', () {
+      final cart = CartNotifier();
+      cart.addSimple(_item(id: 'a'));
+      cart.addSimple(_item(id: 'b'));
+      cart.addSimple(_item(id: 'c'));
+      final uidA = cart.state.first.uid;
+
+      cart.updateCustomByUid(
+        uidA,
+        item: _item(id: 'a'),
+        qty: 5,
+        mods: const <String>[],
+        modsExtra: Money.zero,
+        itemNote: 'Less Spicy',
+      );
+
+      expect(cart.state.map((l) => l.item.id).toList(), ['a', 'b', 'c']);
+      expect(cart.state.first.qty, 5);
+      expect(cart.state.first.itemNote, 'Less Spicy');
+    });
+
+    test('applyNoteToItem updates all lines for one item and coalesces', () {
+      final cart = CartNotifier();
+      cart.addCustom(
+        item: _item(id: 'a'),
+        qty: 4,
+        mods: const <String>[],
+        modsExtra: Money.zero,
+        itemNote: '',
+      );
+      cart.addCustom(
+        item: _item(id: 'a'),
+        qty: 1,
+        mods: const <String>[],
+        modsExtra: Money.zero,
+        itemNote: 'Jain',
+      );
+      cart.addSimple(_item(id: 'b'));
+
+      cart.applyNoteToItem('a', 'Jain');
+
+      expect(cart.state.length, 2);
+      expect(cart.state.first.item.id, 'a');
+      expect(cart.state.first.qty, 5);
+      expect(cart.state.first.itemNote, 'Jain');
+      expect(cart.state.last.itemNote, '');
+    });
+
+    test('applyNoteToAll applies a note across all cart items', () {
+      final cart = CartNotifier();
+      for (var i = 1; i <= 5; i++) {
+        cart.addSimple(_item(id: 'itm_$i'));
+      }
+      cart.applyNoteToAll('Serve First');
+
+      expect(cart.state.length, 5);
+      for (final line in cart.state) {
+        expect(line.itemNote, 'Serve First');
+      }
+    });
+  });
 }

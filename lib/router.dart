@@ -105,11 +105,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (authed && onAuthFlow) return ref.read(homeRouteProvider);
       return null;
     },
-    errorBuilder: (context, state) => const Scaffold(
-      backgroundColor: Colors.black87,
+    errorBuilder: (context, state) => Scaffold(
+      backgroundColor: context.palette.paper,
       body: Center(
-        child: Text('Page not found',
-            style: TextStyle(color: Colors.white70, fontSize: 18)),
+        child: Text(
+          'Page not found',
+          style: AppTypography.title.copyWith(color: context.palette.ink70),
+        ),
       ),
     ),
     routes: [

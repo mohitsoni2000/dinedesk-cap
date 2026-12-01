@@ -125,8 +125,8 @@ class _CoverRedeemSectionState extends ConsumerState<CoverRedeemSection> {
                         setState(() => _refusal = null);
                         widget.onRemove(cover);
                       },
-                      icon: const Icon(Icons.close,
-                          size: 16, color: AppColors.danger),
+                      icon: Icon(Icons.close,
+                          size: 16, color: palette.dangerText),
                     ),
                   ]),
                 ),
@@ -161,7 +161,7 @@ class _CoverRedeemSectionState extends ConsumerState<CoverRedeemSection> {
               const SizedBox(height: 6),
               Text(_refusal!,
                   style:
-                      AppTypography.caption.copyWith(color: AppColors.danger)),
+                      AppTypography.caption.copyWith(color: palette.dangerText)),
             ],
           ],
         ),

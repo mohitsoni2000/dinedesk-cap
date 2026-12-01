@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/providers.dart';
 import '../services/offline_guard.dart';
 import '../theme/tokens.dart';
+import 'app_input_box.dart';
 import 'app_surface.dart';
 import 'liquid_chrome.dart';
 import 'sheet_handle.dart';
@@ -112,21 +113,17 @@ class _CouponSheetState extends ConsumerState<CouponSheet> {
                 controller: scroll,
                 padding: const EdgeInsets.all(16),
                 children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      color: context.palette.surface,
-                      borderRadius: const BorderRadius.all(AppRadii.sm),
-                      border: Border.all(
-                          color: context.palette.hairline, width: 1.5),
-                    ),
+                  AppInputBox(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                     child: TextField(
                       controller: _code,
-                      cursorColor: AppColors.terra,
+                      cursorColor: context.palette.terraText,
                       textCapitalization: TextCapitalization.characters,
                       decoration: InputDecoration(
                         border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
                         hintText: 'Enter coupon code',
                         icon: Icon(Icons.confirmation_number_outlined,
                             color: context.palette.ink50),
@@ -141,18 +138,18 @@ class _CouponSheetState extends ConsumerState<CouponSheet> {
                     const SizedBox(height: 8),
                     Text(_error!,
                         style: AppTypography.caption
-                            .copyWith(color: AppColors.danger)),
+                            .copyWith(color: context.palette.dangerText)),
                   ],
                   if (_success != null) ...[
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        const Icon(Icons.check_circle,
-                            color: AppColors.success, size: 16),
+                        Icon(Icons.check_circle,
+                            color: context.palette.successText, size: 16),
                         const SizedBox(width: 6),
                         Text(_success!,
                             style: AppTypography.bodyMd.copyWith(
-                                color: AppColors.success,
+                                color: context.palette.successText,
                                 fontWeight: FontWeight.w600)),
                       ],
                     ),

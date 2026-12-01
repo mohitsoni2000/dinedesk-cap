@@ -229,16 +229,17 @@ class SettingsScreen extends ConsumerWidget {
                       const SizedBox(height: 24),
                       Text('DANGER ZONE',
                           style: AppTypography.micro.copyWith(
-                              letterSpacing: 1.4, color: AppColors.danger)),
+                              letterSpacing: 1.4,
+                              color: context.palette.dangerText)),
                       const SizedBox(height: 8),
                       AppSurface(
                         padding: EdgeInsets.zero,
                         border: Border.all(
-                            color: AppColors.danger.withValues(alpha: 0.25)),
+                            color: context.palette.dangerText
+                                .withValues(alpha: 0.30)),
                         child: Column(children: [
                           SwitchListTile(
                             value: !conn.online,
-                            activeThumbColor: AppColors.terra,
                             title: const Text('Simulate offline',
                                 style: AppTypography.bodyMd),
                             subtitle: Text(
@@ -292,7 +293,7 @@ class SettingsScreen extends ConsumerWidget {
       BuildContext context, WidgetRef ref, _SettingsState settings) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: context.palette.surface,
+      backgroundColor: context.palette.elevated,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: AppRadii.lg),
       ),
@@ -303,7 +304,7 @@ class SettingsScreen extends ConsumerWidget {
   void _showAppearanceSheet(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: context.palette.surface,
+      backgroundColor: context.palette.elevated,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: AppRadii.lg),
       ),
@@ -330,13 +331,13 @@ class SettingsScreen extends ConsumerWidget {
                 return ListTile(
                   leading: Icon(icon,
                       color: selected
-                          ? AppColors.terra500
+                          ? context.palette.terraText
                           : context.palette.ink70),
                   title: Text(label, style: AppTypography.bodyMd),
                   subtitle: Text(subtitle, style: AppTypography.caption),
                   trailing: selected
-                      ? const Icon(Icons.check_circle,
-                          color: AppColors.terra500, size: 20)
+                      ? Icon(Icons.check_circle,
+                          color: context.palette.terraText, size: 20)
                       : null,
                   onTap: () {
                     ref.read(themeModeProvider.notifier).set(value);
@@ -394,7 +395,7 @@ class SettingsScreen extends ConsumerWidget {
   void _showStartScreenSheet(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: context.palette.surface,
+      backgroundColor: context.palette.elevated,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: AppRadii.lg),
       ),
@@ -430,13 +431,13 @@ class SettingsScreen extends ConsumerWidget {
                 return ListTile(
                   leading: Icon(icon,
                       color: selected
-                          ? AppColors.terra500
+                          ? context.palette.terraText
                           : context.palette.ink70),
                   title: Text(value.label, style: AppTypography.bodyMd),
                   subtitle: Text(subtitle, style: AppTypography.caption),
                   trailing: selected
-                      ? const Icon(Icons.check_circle,
-                          color: AppColors.terra500, size: 20)
+                      ? Icon(Icons.check_circle,
+                          color: context.palette.terraText, size: 20)
                       : null,
                   onTap: () {
                     unawaited(
@@ -495,7 +496,7 @@ class SettingsScreen extends ConsumerWidget {
   void _showPerformanceSheet(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: context.palette.surface,
+      backgroundColor: context.palette.elevated,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: AppRadii.lg),
       ),
@@ -524,13 +525,13 @@ class SettingsScreen extends ConsumerWidget {
                 return ListTile(
                   leading: Icon(icon,
                       color: selected
-                          ? AppColors.terra500
+                          ? context.palette.terraText
                           : context.palette.ink70),
                   title: Text(label, style: AppTypography.bodyMd),
                   subtitle: Text(subtitle, style: AppTypography.caption),
                   trailing: selected
-                      ? const Icon(Icons.check_circle,
-                          color: AppColors.terra500, size: 20)
+                      ? Icon(Icons.check_circle,
+                          color: context.palette.terraText, size: 20)
                       : null,
                   onTap: () {
                     ref.read(perfStateProvider.notifier).set(value);
@@ -587,7 +588,7 @@ class SettingsScreen extends ConsumerWidget {
   void _showAboutSheet(BuildContext context, String restaurantName) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: context.palette.surface,
+      backgroundColor: context.palette.elevated,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: AppRadii.lg),
       ),
@@ -656,7 +657,7 @@ class SettingsScreen extends ConsumerWidget {
     final breakdown = Trace.connectBreakdown();
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: context.palette.surface,
+      backgroundColor: context.palette.elevated,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: AppRadii.lg),
       ),
@@ -731,19 +732,22 @@ class _SettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = danger ? AppColors.danger : context.palette.ink;
+    final fg = danger ? context.palette.dangerText : context.palette.ink;
     return ListTile(
       leading: Container(
         width: 30,
         height: 30,
         decoration: BoxDecoration(
           color: danger
-              ? AppColors.danger.withValues(alpha: 0.10)
+              ? context.palette.dangerBg
               : context.palette.terraSoft,
           borderRadius: const BorderRadius.all(AppRadii.xs),
         ),
         child: Icon(icon,
-            size: 16, color: danger ? AppColors.danger : AppColors.terraDeep),
+            size: 16,
+            color: danger
+                ? context.palette.dangerText
+                : context.palette.onTerraSoft),
       ),
       title: Text(title, style: AppTypography.bodyMd.copyWith(color: fg)),
       subtitle: Text(subtitle, style: AppTypography.caption),
@@ -792,7 +796,6 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
               children: [
                 SwitchListTile(
                   value: _sound,
-                  activeThumbColor: AppColors.terra500,
                   title:
                       const Text('Sound effects', style: AppTypography.bodyMd),
                   subtitle: const Text('KOT send, item add chimes',
@@ -809,7 +812,6 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
                 Divider(height: 1, color: context.palette.ink10),
                 SwitchListTile(
                   value: _haptic,
-                  activeThumbColor: AppColors.terra500,
                   title: const Text('Haptic feedback',
                       style: AppTypography.bodyMd),
                   subtitle: const Text('Vibrations on button press',
@@ -903,9 +905,67 @@ class _BiometricRowState extends ConsumerState<_BiometricRow> {
       DynamicToast.show(context,
           message: 'Biometric unlock off — you\'ll sign in with your PIN');
     } else {
-      DynamicToast.show(context,
-          message:
-              'Sign in with your PIN next time — you\'ll find the enable option right here');
+      final pinCtrl = TextEditingController();
+      final pin = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: ctx.palette.elevated,
+          title: const Text('Enable Biometrics', style: AppTypography.title),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Enter your 4-digit PIN to enable fingerprint unlock for direct login and actions:',
+                style: AppTypography.bodyMd,
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: pinCtrl,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 4,
+                decoration: InputDecoration(
+                  hintText: '••••',
+                  filled: true,
+                  fillColor: ctx.palette.surface,
+                  border: OutlineInputBorder(
+                    borderRadius: const BorderRadius.all(AppRadii.sm),
+                    borderSide: BorderSide(color: ctx.palette.hairline),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: const BorderRadius.all(AppRadii.sm),
+                    borderSide: BorderSide(color: ctx.palette.hairline),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: const BorderRadius.all(AppRadii.sm),
+                    borderSide: BorderSide(
+                        color: ctx.palette.terraBorder, width: 1.5),
+                  ),
+                  counterText: '',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(pinCtrl.text.trim()),
+              child: const Text('Enable'),
+            ),
+          ],
+        ),
+      );
+      if (pin != null && pin.length >= 4) {
+        await bio.enable(pin);
+        if (!mounted) return;
+        DynamicToast.show(context,
+            message: '✓ Fingerprint unlock enabled for your shift');
+      }
     }
     unawaited(_load());
   }
@@ -917,8 +977,8 @@ class _BiometricRowState extends ConsumerState<_BiometricRow> {
         : _enabled == null
             ? '…'
             : _enabled!
-                ? 'On · Face/fingerprint starts your shift'
-                : 'Off · tap for how to enable';
+                ? 'On · Fingerprint starts your shift & unlocks actions'
+                : 'Off · tap to enable with PIN';
     return _SettingsRow(
       icon: Icons.fingerprint,
       title: 'Biometric unlock',
@@ -963,7 +1023,6 @@ class _KeepAliveRowState extends ConsumerState<_KeepAliveRow> {
     }
     return SwitchListTile(
       value: _enabled ?? true,
-      activeThumbColor: AppColors.terra500,
       secondary: Icon(Icons.wifi_tethering, color: context.palette.ink70),
       title: const Text('Keep connection alive in background',
           style: AppTypography.bodyMd),
@@ -1012,7 +1071,6 @@ class _DirectPrintRowState extends ConsumerState<_DirectPrintRow> {
     final available = config != null && config.hasDestinations;
     return SwitchListTile(
       value: _enabled ?? true,
-      activeThumbColor: AppColors.terra500,
       secondary: Icon(Icons.print_outlined, color: context.palette.ink70),
       title: const Text('Print KOT directly when desk is offline',
           style: AppTypography.bodyMd),

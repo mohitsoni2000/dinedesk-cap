@@ -27,7 +27,7 @@ Future<void> maybeShowBatteryOptimizationDialog() async {
   await showDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      backgroundColor: dialogContext.palette.surface,
+      backgroundColor: dialogContext.palette.elevated,
       icon: const Icon(Icons.battery_saver_rounded,
           color: AppColors.terra, size: 32),
       title: const Text('Keep the desk connected', style: AppTypography.title),

@@ -117,9 +117,10 @@ class _TableShiftSheetState extends ConsumerState<TableShiftSheet> {
                     ),
                   ),
                   if (_pickedServerId != null)
-                    const LiquidPill(
-                      tint: AppColors.success,
-                      child: Text('Selected'),
+                    LiquidPill(
+                      tint: palette.successBg,
+                      child: Text('Selected',
+                          style: TextStyle(color: palette.successText)),
                     ),
                 ],
               ),
@@ -172,12 +173,11 @@ class _TableShiftSheetState extends ConsumerState<TableShiftSheet> {
                                   width: 36,
                                   height: 36,
                                   decoration: BoxDecoration(
-                                    color: AppColors.success
-                                        .withValues(alpha: 0.12),
+                                    color: palette.successBg,
                                     borderRadius: BorderRadius.circular(10),
                                   ),
-                                  child: const Icon(Icons.table_restaurant_outlined,
-                                      size: 18, color: AppColors.success),
+                                  child: Icon(Icons.table_restaurant_outlined,
+                                      size: 18, color: palette.successText),
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
@@ -188,14 +188,14 @@ class _TableShiftSheetState extends ConsumerState<TableShiftSheet> {
                                       Text(t.id,
                                           style: AppTypography.bodyMd.copyWith(
                                             color: on
-                                                ? AppColors.terraDeep
+                                                ? palette.onTerraSoft
                                                 : palette.ink,
                                             fontWeight: FontWeight.w600,
                                           )),
                                       Text('${t.seats} seats · ${t.floor}',
                                           style: AppTypography.caption.copyWith(
                                             color: on
-                                                ? AppColors.terraInk
+                                                ? palette.onTerraSoft
                                                 : palette.ink70,
                                           )),
                                     ],

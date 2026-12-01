@@ -1,0 +1,6 @@
+What's new in 1.3.7
+
+- Full Dark Theme polish with crisp contrast and input field legibility across all ordering, payment, and auth screens.
+- Case-insensitive EMP ID & phone number pairing/login with biometric unlock and fast action authorization.
+- Smoother Wi-Fi drop recovery with safer pairing confirmation and instant desk disconnect handling.
+- Connection reliability, reconnect recovery window, and R8 release optimizations.

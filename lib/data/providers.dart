@@ -655,6 +655,25 @@ class RecentItemsNotifier extends StateNotifier<List<MenuItem>> {
   }
 }
 
+/// Combines an existing line note with an added note without repeating a
+/// segment that is already present.
+String mergeCartNote(String existing, String addition) {
+  final base = existing.trim();
+  final extra = addition.trim();
+  if (extra.isEmpty) return base;
+  if (base.isEmpty) return extra;
+  final parts = base
+      .split(',')
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .toList();
+  for (final part
+      in extra.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty)) {
+    if (!parts.contains(part)) parts.add(part);
+  }
+  return parts.join(', ');
+}
+
 final cartProvider = StateNotifierProvider<CartNotifier, List<CartLine>>(
   (_) => CartNotifier(),
 );
@@ -701,6 +720,61 @@ class CartNotifier extends StateNotifier<List<CartLine>> {
     ));
   }
 
+  /// Replaces the cart line with [uid] in place (preserving cart order), or
+  /// adds a new line if [uid] is no longer present.
+  void updateCustomByUid(
+    int uid, {
+    required MenuItem item,
+    required int qty,
+    required List<String> mods,
+    required Money modsExtra,
+    required String itemNote,
+    List<SelectedOption> selectedOptions = const <SelectedOption>[],
+    List<SelectedAddonGroup> selectedAddons = const <SelectedAddonGroup>[],
+    String? variationId,
+    String? variationName,
+    double? weight,
+  }) {
+    final index = _indexOfUid(uid);
+    if (index < 0) {
+      addCustom(
+        item: item,
+        qty: qty,
+        mods: mods,
+        modsExtra: modsExtra,
+        itemNote: itemNote,
+        selectedOptions: selectedOptions,
+        selectedAddons: selectedAddons,
+        variationId: variationId,
+        variationName: variationName,
+        weight: weight,
+      );
+      return;
+    }
+    if (qty <= 0) {
+      removeAt(index);
+      return;
+    }
+    if (item.isWeighed && (weight == null || weight <= 0)) return;
+
+    final next = <CartLine>[...state];
+    next[index] = CartLine._clone(
+      uid: uid,
+      item: item,
+      qty: qty,
+      mods: mods,
+      selectedOptions: selectedOptions,
+      selectedAddons: selectedAddons,
+      modsExtra: modsExtra,
+      itemNote: itemNote,
+      variationId: variationId,
+      variationName: variationName,
+      weight: weight,
+      syncStatus: next[index].syncStatus,
+    );
+    state = _coalesce(next);
+  }
+
   void _upsert(CartLine line) {
     final key = line.configKey;
     final index = state.indexWhere((l) => l.configKey == key);
@@ -711,6 +785,25 @@ class CartNotifier extends StateNotifier<List<CartLine>> {
     final next = <CartLine>[...state];
     next[index] = next[index].copyWith(qty: next[index].qty + line.qty);
     state = next;
+  }
+
+  List<CartLine> _coalesce(List<CartLine> lines) {
+    final merged = <CartLine>[];
+    for (final line in lines) {
+      if (line.item.isWeighed) {
+        merged.add(line);
+        continue;
+      }
+      final key = line.configKey;
+      final existing = merged.indexWhere((l) => l.configKey == key);
+      if (existing < 0) {
+        merged.add(line);
+      } else {
+        merged[existing] =
+            merged[existing].copyWith(qty: merged[existing].qty + line.qty);
+      }
+    }
+    return merged;
   }
 
   int _indexOfUid(int uid) => state.indexWhere((l) => l.uid == uid);
@@ -762,8 +855,45 @@ class CartNotifier extends StateNotifier<List<CartLine>> {
   void setNoteAt(int index, String note) {
     if (index < 0 || index >= state.length) return;
     final next = <CartLine>[...state];
-    next[index] = next[index].copyWith(itemNote: note);
-    state = next;
+    next[index] = next[index].copyWith(itemNote: note.trim());
+    state = _coalesce(next);
+  }
+
+  /// Applies [note] to every cart line belonging to [itemId]. When [replace] is
+  /// false, merges cleanly with any note a line already carries.
+  void applyNoteToItem(String itemId, String note, {bool replace = false}) {
+    final trimmed = note.trim();
+    if (!replace && trimmed.isEmpty) return;
+    var changed = false;
+    final next = <CartLine>[
+      for (final line in state)
+        if (line.item.id == itemId)
+          () {
+            changed = true;
+            return line.copyWith(
+              itemNote:
+                  replace ? trimmed : mergeCartNote(line.itemNote, trimmed),
+            );
+          }()
+        else
+          line,
+    ];
+    if (changed) state = _coalesce(next);
+  }
+
+  /// Applies [note] to every line currently in the cart. When [replace] is
+  /// false, merges cleanly with any existing line notes.
+  void applyNoteToAll(String note, {bool replace = false}) {
+    final trimmed = note.trim();
+    if (!replace && trimmed.isEmpty) return;
+    if (state.isEmpty) return;
+    final next = <CartLine>[
+      for (final line in state)
+        line.copyWith(
+          itemNote: replace ? trimmed : mergeCartNote(line.itemNote, trimmed),
+        ),
+    ];
+    state = _coalesce(next);
   }
 
   void clear() => state = const <CartLine>[];
@@ -822,6 +952,18 @@ final plainCartQtyProvider = Provider.family<int, String>((ref, itemId) {
     var total = 0;
     for (final line in lines) {
       if (line.isPlain && line.item.id == itemId) total += line.qty;
+    }
+    return total;
+  }));
+});
+
+/// Total units of [itemId] across all lines in the cart (plain, customized,
+/// or noted).
+final itemCartQtyProvider = Provider.family<int, String>((ref, itemId) {
+  return ref.watch(cartProvider.select((lines) {
+    var total = 0;
+    for (final line in lines) {
+      if (line.item.id == itemId) total += line.qty;
     }
     return total;
   }));

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'perf_mode.dart';
 import 'perf_scope.dart';
@@ -80,7 +81,16 @@ class AppColors {
   static const counterPaper = Color(0xFFF4EDE0);
 }
 
-class AppPalette {
+/// Semantic color palette synchronized across light and dark themes via
+/// [ThemeExtension]. Prefer `context.palette` semantic tokens over raw
+/// [AppColors] constants so every surface, ink, and status color stays
+/// WCAG-AA legible in both modes:
+/// - Terracotta text/icons on `paper`/`surface`/`elevated`: [terraText]
+/// - Terracotta text/icons on [terraSoft] tint: [onTerraSoft]
+/// - Inverse ink button foreground (bg = `palette.ink`): [onInk]
+/// - Active dark/terracotta pill foreground (bg = `palette.selectedPill`): [onSelectedPill]
+/// - Status pills/banners: `[success|warn|danger|info|paid][Bg|Text]`
+class AppPalette extends ThemeExtension<AppPalette> {
   final Brightness brightness;
 
   final Color ink;
@@ -110,6 +120,8 @@ class AppPalette {
   final Color scrim;
   final Color terraSoft;
   final Color onTerraSoft;
+  final Color terraText;
+  final Color terraBorder;
   final Color tableMineWashStart;
   final Color tableMineWashEnd;
   final Color tableMineBorder;
@@ -138,6 +150,8 @@ class AppPalette {
   final Color navBar;
   final Color navHairline;
   final Color selectedPill;
+  final Color onSelectedPill;
+  final Color onInk;
 
   const AppPalette._({
     required this.brightness,
@@ -164,6 +178,8 @@ class AppPalette {
     required this.scrim,
     required this.terraSoft,
     required this.onTerraSoft,
+    required this.terraText,
+    required this.terraBorder,
     required this.tableMineWashStart,
     required this.tableMineWashEnd,
     required this.tableMineBorder,
@@ -192,6 +208,8 @@ class AppPalette {
     required this.navBar,
     required this.navHairline,
     required this.selectedPill,
+    required this.onSelectedPill,
+    required this.onInk,
   });
 
   bool get isDark => brightness == Brightness.dark;
@@ -204,6 +222,18 @@ class AppPalette {
 
   TextStyle get caption => AppTypography.caption.copyWith(color: ink70);
   TextStyle get micro => AppTypography.micro.copyWith(color: ink70);
+
+  /// System status & navigation bar overlay style aligned with [brightness].
+  SystemUiOverlayStyle get systemUiOverlayStyle => SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: paper,
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarIconBrightness:
+            isDark ? Brightness.light : Brightness.dark,
+        systemNavigationBarContrastEnforced: false,
+      );
 
   static const light = AppPalette._(
     brightness: Brightness.light,
@@ -230,6 +260,8 @@ class AppPalette {
     scrim: AppColors.scrim,
     terraSoft: AppColors.terraSoft,
     onTerraSoft: AppColors.terraInk,
+    terraText: AppColors.terraDeep,
+    terraBorder: AppColors.terra300,
     tableMineWashStart: AppColors.tableMineWashStart,
     tableMineWashEnd: AppColors.tableMineWashEnd,
     tableMineBorder: AppColors.tableMineBorder,
@@ -258,6 +290,8 @@ class AppPalette {
     navBar: Color(0xF0FFFFFF),
     navHairline: AppColors.hairline,
     selectedPill: AppColors.ink,
+    onSelectedPill: Color(0xFFFFFFFF),
+    onInk: Color(0xFFFFFFFF),
   );
 
   static const dark = AppPalette._(
@@ -268,8 +302,8 @@ class AppPalette {
     ink30: Color(0x80F5EEE3),
     ink10: Color(0x1AF5EEE3),
     ink05: Color(0x0DF5EEE3),
-    surface: Color(0xFF281E14),
-    surfaceWarm: Color(0xFF2F2418),
+    surface: Color(0xFF231A11),
+    surfaceWarm: Color(0xFF37291C),
     counterPaper: Color(0xFF2F2418),
     tableMineBg: Color(0xFF3D2417),
     tableOtherBg: Color(0xFF1D2B3D),
@@ -279,12 +313,14 @@ class AppPalette {
     readOnlyBannerBg: Color(0xFF3B2F10),
     readOnlyBannerText: Color(0xFFFCD34D),
     paper: Color(0xFF17110B),
-    paperHint: Color(0xFF211812),
-    elevated: Color(0xFF241B11),
+    paperHint: Color(0xFF1E160F),
+    elevated: Color(0xFF2D2217),
     hairline: Color(0x24F5EEE3),
     scrim: Color(0x8A000000),
     terraSoft: Color(0xFF462313),
     onTerraSoft: Color(0xFFFFB793),
+    terraText: Color(0xFFFF9E7D),
+    terraBorder: Color(0x73FF9E7D),
     tableMineWashStart: Color(0xFF3A2114),
     tableMineWashEnd: Color(0xFF2C1A10),
     tableMineBorder: Color(0x8CE05D38),
@@ -312,11 +348,198 @@ class AppPalette {
     onAlertDeep: Color(0xFFFFFFFF),
     navBar: Color(0xF01E1710),
     navHairline: Color(0x24F5EEE3),
-    selectedPill: AppColors.terra600,
+    selectedPill: Color(0xFFC24417),
+    onSelectedPill: Color(0xFFFFFFFF),
+    onInk: Color(0xFF17110B),
   );
 
-  static AppPalette of(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? dark : light;
+  @override
+  AppPalette copyWith({
+    Brightness? brightness,
+    Color? ink,
+    Color? ink70,
+    Color? ink50,
+    Color? ink30,
+    Color? ink10,
+    Color? ink05,
+    Color? surface,
+    Color? surfaceWarm,
+    Color? counterPaper,
+    Color? tableMineBg,
+    Color? tableOtherBg,
+    Color? tableDirtyBg,
+    Color? tableReservedBg,
+    Color? tableFreeBg,
+    Color? readOnlyBannerBg,
+    Color? readOnlyBannerText,
+    Color? paper,
+    Color? paperHint,
+    Color? elevated,
+    Color? hairline,
+    Color? scrim,
+    Color? terraSoft,
+    Color? onTerraSoft,
+    Color? terraText,
+    Color? terraBorder,
+    Color? tableMineWashStart,
+    Color? tableMineWashEnd,
+    Color? tableMineBorder,
+    Color? tableFreeText,
+    Color? tableOtherText,
+    Color? tableDirtyText,
+    Color? tableReservedText,
+    Color? successBg,
+    Color? successText,
+    Color? warnBg,
+    Color? warnText,
+    Color? dangerBg,
+    Color? dangerText,
+    Color? infoBg,
+    Color? infoText,
+    Color? timerOkBg,
+    Color? timerOkText,
+    Color? timerWarnBg,
+    Color? timerWarnText,
+    Color? timerBadBg,
+    Color? timerBadText,
+    Color? paidBg,
+    Color? paidText,
+    Color? alertDeep,
+    Color? onAlertDeep,
+    Color? navBar,
+    Color? navHairline,
+    Color? selectedPill,
+    Color? onSelectedPill,
+    Color? onInk,
+  }) =>
+      AppPalette._(
+        brightness: brightness ?? this.brightness,
+        ink: ink ?? this.ink,
+        ink70: ink70 ?? this.ink70,
+        ink50: ink50 ?? this.ink50,
+        ink30: ink30 ?? this.ink30,
+        ink10: ink10 ?? this.ink10,
+        ink05: ink05 ?? this.ink05,
+        surface: surface ?? this.surface,
+        surfaceWarm: surfaceWarm ?? this.surfaceWarm,
+        counterPaper: counterPaper ?? this.counterPaper,
+        tableMineBg: tableMineBg ?? this.tableMineBg,
+        tableOtherBg: tableOtherBg ?? this.tableOtherBg,
+        tableDirtyBg: tableDirtyBg ?? this.tableDirtyBg,
+        tableReservedBg: tableReservedBg ?? this.tableReservedBg,
+        tableFreeBg: tableFreeBg ?? this.tableFreeBg,
+        readOnlyBannerBg: readOnlyBannerBg ?? this.readOnlyBannerBg,
+        readOnlyBannerText: readOnlyBannerText ?? this.readOnlyBannerText,
+        paper: paper ?? this.paper,
+        paperHint: paperHint ?? this.paperHint,
+        elevated: elevated ?? this.elevated,
+        hairline: hairline ?? this.hairline,
+        scrim: scrim ?? this.scrim,
+        terraSoft: terraSoft ?? this.terraSoft,
+        onTerraSoft: onTerraSoft ?? this.onTerraSoft,
+        terraText: terraText ?? this.terraText,
+        terraBorder: terraBorder ?? this.terraBorder,
+        tableMineWashStart: tableMineWashStart ?? this.tableMineWashStart,
+        tableMineWashEnd: tableMineWashEnd ?? this.tableMineWashEnd,
+        tableMineBorder: tableMineBorder ?? this.tableMineBorder,
+        tableFreeText: tableFreeText ?? this.tableFreeText,
+        tableOtherText: tableOtherText ?? this.tableOtherText,
+        tableDirtyText: tableDirtyText ?? this.tableDirtyText,
+        tableReservedText: tableReservedText ?? this.tableReservedText,
+        successBg: successBg ?? this.successBg,
+        successText: successText ?? this.successText,
+        warnBg: warnBg ?? this.warnBg,
+        warnText: warnText ?? this.warnText,
+        dangerBg: dangerBg ?? this.dangerBg,
+        dangerText: dangerText ?? this.dangerText,
+        infoBg: infoBg ?? this.infoBg,
+        infoText: infoText ?? this.infoText,
+        timerOkBg: timerOkBg ?? this.timerOkBg,
+        timerOkText: timerOkText ?? this.timerOkText,
+        timerWarnBg: timerWarnBg ?? this.timerWarnBg,
+        timerWarnText: timerWarnText ?? this.timerWarnText,
+        timerBadBg: timerBadBg ?? this.timerBadBg,
+        timerBadText: timerBadText ?? this.timerBadText,
+        paidBg: paidBg ?? this.paidBg,
+        paidText: paidText ?? this.paidText,
+        alertDeep: alertDeep ?? this.alertDeep,
+        onAlertDeep: onAlertDeep ?? this.onAlertDeep,
+        navBar: navBar ?? this.navBar,
+        navHairline: navHairline ?? this.navHairline,
+        selectedPill: selectedPill ?? this.selectedPill,
+        onSelectedPill: onSelectedPill ?? this.onSelectedPill,
+        onInk: onInk ?? this.onInk,
+      );
+
+  @override
+  AppPalette lerp(covariant ThemeExtension<AppPalette>? other, double t) {
+    if (other is! AppPalette) return this;
+    Color l(Color a, Color b) => Color.lerp(a, b, t) ?? a;
+    return AppPalette._(
+      brightness: t < 0.5 ? brightness : other.brightness,
+      ink: l(ink, other.ink),
+      ink70: l(ink70, other.ink70),
+      ink50: l(ink50, other.ink50),
+      ink30: l(ink30, other.ink30),
+      ink10: l(ink10, other.ink10),
+      ink05: l(ink05, other.ink05),
+      surface: l(surface, other.surface),
+      surfaceWarm: l(surfaceWarm, other.surfaceWarm),
+      counterPaper: l(counterPaper, other.counterPaper),
+      tableMineBg: l(tableMineBg, other.tableMineBg),
+      tableOtherBg: l(tableOtherBg, other.tableOtherBg),
+      tableDirtyBg: l(tableDirtyBg, other.tableDirtyBg),
+      tableReservedBg: l(tableReservedBg, other.tableReservedBg),
+      tableFreeBg: l(tableFreeBg, other.tableFreeBg),
+      readOnlyBannerBg: l(readOnlyBannerBg, other.readOnlyBannerBg),
+      readOnlyBannerText: l(readOnlyBannerText, other.readOnlyBannerText),
+      paper: l(paper, other.paper),
+      paperHint: l(paperHint, other.paperHint),
+      elevated: l(elevated, other.elevated),
+      hairline: l(hairline, other.hairline),
+      scrim: l(scrim, other.scrim),
+      terraSoft: l(terraSoft, other.terraSoft),
+      onTerraSoft: l(onTerraSoft, other.onTerraSoft),
+      terraText: l(terraText, other.terraText),
+      terraBorder: l(terraBorder, other.terraBorder),
+      tableMineWashStart: l(tableMineWashStart, other.tableMineWashStart),
+      tableMineWashEnd: l(tableMineWashEnd, other.tableMineWashEnd),
+      tableMineBorder: l(tableMineBorder, other.tableMineBorder),
+      tableFreeText: l(tableFreeText, other.tableFreeText),
+      tableOtherText: l(tableOtherText, other.tableOtherText),
+      tableDirtyText: l(tableDirtyText, other.tableDirtyText),
+      tableReservedText: l(tableReservedText, other.tableReservedText),
+      successBg: l(successBg, other.successBg),
+      successText: l(successText, other.successText),
+      warnBg: l(warnBg, other.warnBg),
+      warnText: l(warnText, other.warnText),
+      dangerBg: l(dangerBg, other.dangerBg),
+      dangerText: l(dangerText, other.dangerText),
+      infoBg: l(infoBg, other.infoBg),
+      infoText: l(infoText, other.infoText),
+      timerOkBg: l(timerOkBg, other.timerOkBg),
+      timerOkText: l(timerOkText, other.timerOkText),
+      timerWarnBg: l(timerWarnBg, other.timerWarnBg),
+      timerWarnText: l(timerWarnText, other.timerWarnText),
+      timerBadBg: l(timerBadBg, other.timerBadBg),
+      timerBadText: l(timerBadText, other.timerBadText),
+      paidBg: l(paidBg, other.paidBg),
+      paidText: l(paidText, other.paidText),
+      alertDeep: l(alertDeep, other.alertDeep),
+      onAlertDeep: l(onAlertDeep, other.onAlertDeep),
+      navBar: l(navBar, other.navBar),
+      navHairline: l(navHairline, other.navHairline),
+      selectedPill: l(selectedPill, other.selectedPill),
+      onSelectedPill: l(onSelectedPill, other.onSelectedPill),
+      onInk: l(onInk, other.onInk),
+    );
+  }
+
+  static AppPalette of(BuildContext context) {
+    final ext = Theme.of(context).extension<AppPalette>();
+    if (ext != null) return ext;
+    return Theme.of(context).brightness == Brightness.dark ? dark : light;
+  }
 }
 
 extension AppPaletteX on BuildContext {

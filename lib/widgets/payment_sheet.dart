@@ -377,7 +377,7 @@ class _PaymentSheetBodyState extends ConsumerState<_PaymentSheetBody> {
       final leave = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          backgroundColor: context.palette.surface,
+          backgroundColor: dialogContext.palette.elevated,
           title: const Text('Close the payment?', style: AppTypography.title),
           content: const Text(
               'A payment may have gone through or part is still due — '
@@ -390,8 +390,8 @@ class _PaymentSheetBodyState extends ConsumerState<_PaymentSheetBody> {
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Close',
-                  style: TextStyle(color: AppColors.danger)),
+              child: Text('Close',
+                  style: TextStyle(color: dialogContext.palette.dangerText)),
             ),
           ],
         ),
@@ -519,7 +519,7 @@ class _PaymentSheetBodyState extends ConsumerState<_PaymentSheetBody> {
                             style: AppTypography.caption.copyWith(
                                 fontWeight: FontWeight.w600,
                                 color: _settledBillIds.contains(bill.id)
-                                    ? AppColors.success
+                                    ? context.palette.successText
                                     : null)),
                       ],
                     ),
@@ -528,7 +528,8 @@ class _PaymentSheetBodyState extends ConsumerState<_PaymentSheetBody> {
               if (_stillDue != null) ...[
                 const SizedBox(height: 12),
                 _Notice(
-                  color: AppColors.amber,
+                  color: context.palette.warnText,
+                  background: context.palette.warnBg,
                   icon: Icons.info_outline,
                   text: _stillDue!.message(_due),
                 ),
@@ -536,7 +537,8 @@ class _PaymentSheetBodyState extends ConsumerState<_PaymentSheetBody> {
               if (pending != null && !_submitting) ...[
                 const SizedBox(height: 12),
                 _Notice(
-                  color: AppColors.amber,
+                  color: context.palette.warnText,
+                  background: context.palette.warnBg,
                   icon: Icons.sync_problem_outlined,
                   text: pending.started
                       ? 'Part of this payment went through. Pay retries the '
@@ -545,8 +547,9 @@ class _PaymentSheetBodyState extends ConsumerState<_PaymentSheetBody> {
                 ),
               ] else if (_unresolved && !_submitting) ...[
                 const SizedBox(height: 12),
-                const _Notice(
-                  color: AppColors.amber,
+                _Notice(
+                  color: context.palette.warnText,
+                  background: context.palette.warnBg,
                   icon: Icons.sync_problem_outlined,
                   text: '$kEarlierTryUnanswered: it may have gone through. '
                       'Check it before taking the money again.',
@@ -573,8 +576,8 @@ class _PaymentSheetBodyState extends ConsumerState<_PaymentSheetBody> {
                 const SizedBox(height: 10),
                 Row(children: [
                   if (coverPaysAll) ...[
-                    const Icon(Icons.check_circle_outline,
-                        color: AppColors.success, size: 18),
+                    Icon(Icons.check_circle_outline,
+                        color: context.palette.successText, size: 18),
                     const SizedBox(width: 8),
                     const Text('Cover pays it all',
                         style: AppTypography.bodyMd),
@@ -628,19 +631,25 @@ class _PaymentSheetBodyState extends ConsumerState<_PaymentSheetBody> {
 
 class _Notice extends StatelessWidget {
   final Color color;
+  final Color background;
   final IconData icon;
   final String text;
 
-  const _Notice({required this.color, required this.icon, required this.text});
+  const _Notice({
+    required this.color,
+    required this.background,
+    required this.icon,
+    required this.text,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
+        color: background,
         borderRadius: const BorderRadius.all(AppRadii.sm),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(children: [
         Icon(icon, color: color, size: 16),

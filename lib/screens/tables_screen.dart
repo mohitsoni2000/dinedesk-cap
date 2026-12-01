@@ -20,6 +20,9 @@ import '../widgets/app_surface.dart';
 import '../widgets/page_content_clamp.dart';
 import '../widgets/dynamic_toast.dart';
 import '../widgets/table_merge_sheet.dart';
+import '../widgets/table_shift_sheet.dart';
+import '../services/offline_guard.dart';
+import '../utils/ack_message.dart';
 
 class TablesScreen extends ConsumerStatefulWidget {
   const TablesScreen({super.key});
@@ -103,7 +106,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen>
     return RefreshIndicator(
       onRefresh: _refresh,
       color: AppColors.terra,
-      backgroundColor: context.palette.surface,
+      backgroundColor: context.palette.elevated,
       displacement: 28,
       child: NotificationListener<ScrollUpdateNotification>(
         onNotification: (n) {
@@ -132,11 +135,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen>
               onTap: () => _onTableTap(t),
               spotlight: _spotlight,
               showFloorTag: showFloorTags,
-              onLongPress: ((t.state == TableState.mine ||
-                          t.state == TableState.other) &&
-                      ref.watch(flagsProvider.select((f) => f.tableMerge)))
-                  ? () => TableMergeSheet.show(context, t)
-                  : null,
+              onLongPress: () => _showTableQuickActions(t),
               occupiedSince: t.occupiedSince,
             );
 
@@ -211,6 +210,131 @@ class _TablesScreenState extends ConsumerState<TablesScreen>
       return;
     }
     context.go(intent.route!);
+  }
+
+  void _printTableSummary(String orderId) {
+    if (!requireDesk(context, ref)) return;
+    ref.read(socketServiceProvider).emit(
+      'print:summary',
+      <String, dynamic>{'order_id': orderId},
+      onAck: (response) {
+        if (!mounted) return;
+        DynamicToast.show(context,
+            message: response['kind'] == 'error'
+                ? ackFailureText(response,
+                    fallback: 'Summary print failed',
+                    noAnswer: 'No answer from the desk — check the printer')
+                : 'Summary sent to the printer',
+            kind: response['kind'] == 'error'
+                ? ToastKind.error
+                : ToastKind.success,
+            duration: const Duration(seconds: 2));
+      },
+    );
+  }
+
+  void _showTableQuickActions(RestaurantTable t) {
+    ref.read(feedbackServiceProvider).fire(const FeedbackMedium());
+    final isOccupied =
+        t.state == TableState.mine || t.state == TableState.other;
+    final flags = ref.read(flagsProvider);
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: context.palette.elevated,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppRadii.lg),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: ctx.palette.terraSoft,
+                      borderRadius: const BorderRadius.all(AppRadii.pill),
+                    ),
+                    child: Text('Table ${t.id}',
+                        style: AppTypography.title
+                            .copyWith(color: ctx.palette.onTerraSoft)),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(t.floor, style: AppTypography.caption),
+                  const Spacer(),
+                  if (t.bill != null)
+                    Text(formatRupeesCompact(t.bill!),
+                        style: AppTypography.title),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (isOccupied) ...[
+                ListTile(
+                  leading:
+                      Icon(Icons.restaurant_menu, color: ctx.palette.terraText),
+                  title: const Text('Add Items / Open Order',
+                      style: AppTypography.bodyMd),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _onTableTap(t);
+                  },
+                ),
+                if (t.activeOrderId != null)
+                  ListTile(
+                    leading: Icon(Icons.print_outlined,
+                        color: ctx.palette.warnText),
+                    title: const Text('Print Bill / Summary',
+                        style: AppTypography.bodyMd),
+                    subtitle: const Text('Print on desktop thermal printer',
+                        style: AppTypography.micro),
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      _printTableSummary(t.activeOrderId!);
+                    },
+                  ),
+                ListTile(
+                  leading: Icon(Icons.drive_file_move_outlined,
+                      color: ctx.palette.infoText),
+                  title: const Text('Shift Table', style: AppTypography.bodyMd),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    TableShiftSheet.show(context, t);
+                  },
+                ),
+                if (flags.tableMerge)
+                  ListTile(
+                    leading: Icon(Icons.call_merge,
+                        color: ctx.palette.tableReservedText),
+                    title:
+                        const Text('Merge Tables', style: AppTypography.bodyMd),
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      TableMergeSheet.show(context, t);
+                    },
+                  ),
+              ] else ...[
+                ListTile(
+                  leading: Icon(Icons.add_shopping_cart,
+                      color: ctx.palette.successText),
+                  title: const Text('Start New Order',
+                      style: AppTypography.bodyMd),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _onTableTap(t);
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _showTableError(String message) {
@@ -502,7 +626,8 @@ class _ConnectionRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = online ? AppColors.success : AppColors.danger;
+    final color =
+        online ? context.palette.successText : context.palette.dangerText;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
@@ -738,10 +863,16 @@ class _MineFilterToggle extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               decoration: BoxDecoration(
-                color: Color.lerp(context.palette.surface, AppColors.terra, t),
+                color: Color.lerp(
+                  context.palette.surface,
+                  AppColors.terraDeep,
+                  t,
+                ),
                 borderRadius: const BorderRadius.all(AppRadii.pill),
                 border: Border.all(
-                  color: t > 0.5 ? Colors.transparent : AppColors.terra,
+                  color: t > 0.5
+                      ? Colors.transparent
+                      : context.palette.terraBorder,
                 ),
               ),
               alignment: Alignment.center,
@@ -753,12 +884,13 @@ class _MineFilterToggle extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(Icons.person,
-                size: 13, color: active ? Colors.white : AppColors.terra),
+                size: 13,
+                color: active ? Colors.white : context.palette.terraText),
             const SizedBox(width: 4),
             Text(
               'Mine',
               style: AppTypography.micro.copyWith(
-                color: active ? Colors.white : AppColors.terra,
+                color: active ? Colors.white : context.palette.terraText,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -767,8 +899,8 @@ class _MineFilterToggle extends StatelessWidget {
               '$count',
               style: AppTypography.micro.copyWith(
                 color: active
-                    ? Colors.white.withValues(alpha: 0.7)
-                    : AppColors.terra.withValues(alpha: 0.7),
+                    ? Colors.white.withValues(alpha: 0.78)
+                    : context.palette.terraText.withValues(alpha: 0.8),
               ),
             ),
           ],
@@ -845,7 +977,7 @@ class _FloorTabs extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: AppTypography.micro.copyWith(
                               color: value == f
-                                  ? Colors.white
+                                  ? context.palette.onSelectedPill
                                   : context.palette.ink70,
                             ),
                           ),
@@ -854,7 +986,8 @@ class _FloorTabs extends StatelessWidget {
                             '${counts[f] ?? 0}',
                             style: AppTypography.micro.copyWith(
                               color: value == f
-                                  ? Colors.white.withValues(alpha: 0.7)
+                                  ? context.palette.onSelectedPill
+                                      .withValues(alpha: 0.75)
                                   : context.palette.ink50,
                             ),
                           ),
@@ -907,11 +1040,11 @@ _StatusTag _statusTagFor(
 Color _tagAccent(_StatusTag tag) {
   switch (tag) {
     case _StatusTag.orderOpen:
-      return const Color(0xFF64748B); // slate — matches desk's is-noorder
+      return const Color(0xFF475569); // slate — matches desk's is-noorder (>= 4.5:1 AA with white)
     case _StatusTag.eating:
-      return AppColors.warn; // matches desk's is-eating (--warning)
+      return const Color(0xFFB45309); // deep amber — passes AA (5.02:1) with white text
     case _StatusTag.bill:
-      return AppColors.info; // matches desk's is-bill (--info)
+      return const Color(0xFF2563EB); // matches desk's is-bill (--info, 5.17:1 AA with white)
     case _StatusTag.free:
     case _StatusTag.dirty:
     case _StatusTag.reserved:
@@ -955,9 +1088,13 @@ Color _pillFg(BuildContext context, _StatusTag tag) {
 Color _ringColor(BuildContext context, _StatusTag tag) {
   switch (tag) {
     case _StatusTag.orderOpen:
+      return context.palette.isDark
+          ? const Color(0xFF94A3B8)
+          : _tagAccent(tag);
     case _StatusTag.eating:
+      return context.palette.warnText;
     case _StatusTag.bill:
-      return _tagAccent(tag);
+      return context.palette.infoText;
     case _StatusTag.free:
     case _StatusTag.dirty:
     case _StatusTag.reserved:
@@ -1101,13 +1238,14 @@ class _CustomerTag extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.person, size: 10, color: AppColors.terraInk),
+          Icon(Icons.person, size: 10, color: context.palette.onTerraSoft),
           const SizedBox(width: 3),
           Flexible(
             child: Text(name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTypography.pill.copyWith(color: AppColors.terraInk)),
+                style: AppTypography.pill
+                    .copyWith(color: context.palette.onTerraSoft)),
           ),
         ],
       ),
@@ -1130,7 +1268,8 @@ class _FloorTag extends StatelessWidget {
       child: Text(floor,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: AppTypography.pill.copyWith(color: AppColors.terraInk)),
+          style: AppTypography.pill
+              .copyWith(color: context.palette.onTerraSoft)),
     );
   }
 }
@@ -1143,7 +1282,7 @@ class _ReadyChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: const BoxDecoration(
-        color: AppColors.success,
+        color: Color(0xFF147D44),
         borderRadius: BorderRadius.all(AppRadii.pill),
       ),
       child: const Row(
@@ -1178,21 +1317,23 @@ class _QueuedChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
         decoration: BoxDecoration(
-          color: AppColors.warn.withValues(alpha: 0.16),
-          border: Border.all(color: AppColors.warn.withValues(alpha: 0.5)),
+          color: context.palette.warnBg,
+          border: Border.all(
+              color: context.palette.warnText.withValues(alpha: 0.45)),
           borderRadius: const BorderRadius.all(AppRadii.pill),
         ),
-        child: const Row(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.schedule_send_rounded, size: 10, color: AppColors.warn),
-            SizedBox(width: 3),
+            Icon(Icons.schedule_send_rounded,
+                size: 10, color: context.palette.warnText),
+            const SizedBox(width: 3),
             Text('QUEUED',
                 style: TextStyle(
                   fontFamily: AppTypography.inter,
                   fontWeight: FontWeight.w700,
                   fontSize: 9,
-                  color: AppColors.warn,
+                  color: context.palette.warnText,
                   letterSpacing: 0.4,
                 )),
           ],
@@ -1236,11 +1377,11 @@ class _TimerChipState extends State<_TimerChip> {
     final Color bg;
     final Color fg;
     if (elapsed.inMinutes < 30) {
-      bg = AppColors.success.withValues(alpha: 0.14);
-      fg = AppColors.success;
+      bg = context.palette.timerOkBg;
+      fg = context.palette.timerOkText;
     } else if (elapsed.inMinutes < 60) {
-      bg = AppColors.warn.withValues(alpha: 0.16);
-      fg = AppColors.warn;
+      bg = context.palette.timerWarnBg;
+      fg = context.palette.timerWarnText;
     } else {
       bg = context.palette.timerBadBg;
       fg = context.palette.timerBadText;
@@ -1292,13 +1433,13 @@ class _TableCard extends ConsumerWidget {
       );
     }
     if (table.state == TableState.free) {
-      return const Text(
+      return Text(
         'Start order →',
         style: TextStyle(
           fontFamily: AppTypography.inter,
           fontWeight: FontWeight.w600,
           fontSize: 12.5,
-          color: AppColors.success,
+          color: context.palette.successText,
         ),
       );
     }
@@ -1437,7 +1578,8 @@ class _TableCard extends ConsumerWidget {
                       if (customerName != null && customerName.isNotEmpty)
                         _CustomerTag(name: customerName),
                       if (isLinked)
-                        const Icon(Icons.link, size: 12, color: AppColors.info),
+                        Icon(Icons.link,
+                            size: 12, color: context.palette.infoText),
                     ],
                   ),
                   const Spacer(),
@@ -1479,7 +1621,7 @@ class _TableCard extends ConsumerWidget {
           Positioned.fill(
             child: Container(
               decoration: BoxDecoration(
-                color: context.palette.ink.withValues(alpha: 0.38),
+                color: context.palette.scrim,
                 borderRadius: const BorderRadius.all(AppRadii.lg),
               ),
               child: const Center(

@@ -61,7 +61,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       const SizedBox(width: 8),
       _StatusChip(
         label: 'Sent',
-        color: AppColors.success,
+        color: context.palette.successText,
         count: counts[OrderStatus.sent] ?? 0,
         selected: _statusFilter == OrderStatus.sent,
         onTap: () => setState(() => _statusFilter = OrderStatus.sent),
@@ -69,7 +69,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       const SizedBox(width: 8),
       _StatusChip(
         label: 'Modified',
-        color: AppColors.warn,
+        color: context.palette.warnText,
         count: counts[OrderStatus.modified] ?? 0,
         selected: _statusFilter == OrderStatus.modified,
         onTap: () => setState(() => _statusFilter = OrderStatus.modified),
@@ -77,7 +77,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       const SizedBox(width: 8),
       _StatusChip(
         label: 'Cancelled',
-        color: AppColors.danger,
+        color: context.palette.dangerText,
         count: counts[OrderStatus.cancelled] ?? 0,
         selected: _statusFilter == OrderStatus.cancelled,
         onTap: () => setState(() => _statusFilter = OrderStatus.cancelled),
@@ -85,7 +85,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       const SizedBox(width: 8),
       _StatusChip(
         label: 'Paid',
-        color: AppColors.teal,
+        color: context.palette.paidText,
         count: counts[OrderStatus.paid] ?? 0,
         selected: _statusFilter == OrderStatus.paid,
         onTap: () => setState(() => _statusFilter = OrderStatus.paid),
@@ -328,7 +328,9 @@ class _DateTab extends StatelessWidget {
           child: Text(
             label,
             style: AppTypography.micro.copyWith(
-              color: selected ? Colors.white : context.palette.ink70,
+              color: selected
+                  ? context.palette.onSelectedPill
+                  : context.palette.ink70,
             ),
           ),
         ),
@@ -382,14 +384,16 @@ class _StatusChip extends StatelessWidget {
             ],
             Text(label,
                 style: AppTypography.caption.copyWith(
-                  color: selected ? Colors.white : context.palette.ink,
+                  color: selected
+                      ? context.palette.onSelectedPill
+                      : context.palette.ink,
                   fontWeight: FontWeight.w600,
                 )),
             const SizedBox(width: 6),
             Text('$count',
                 style: AppTypography.caption.copyWith(
                   color: selected
-                      ? Colors.white.withValues(alpha: 0.7)
+                      ? context.palette.onSelectedPill.withValues(alpha: 0.75)
                       : context.palette.ink50,
                   fontWeight: FontWeight.w500,
                 )),
@@ -480,16 +484,16 @@ class _StatusBadge extends StatelessWidget {
 
   (Color, Color) _tint(BuildContext context) => switch (status) {
         OrderStatus.sent => (
-            AppColors.success.withValues(alpha: 0.12),
-            AppColors.success
+            context.palette.successBg,
+            context.palette.successText
           ),
         OrderStatus.modified => (
-            AppColors.warn.withValues(alpha: 0.14),
-            AppColors.warn
+            context.palette.warnBg,
+            context.palette.warnText
           ),
         OrderStatus.cancelled => (
-            AppColors.danger.withValues(alpha: 0.12),
-            AppColors.danger
+            context.palette.dangerBg,
+            context.palette.dangerText
           ),
         OrderStatus.paid => (context.palette.paidBg, context.palette.paidText),
       };

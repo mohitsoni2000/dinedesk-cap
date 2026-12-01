@@ -13,10 +13,10 @@ String tokenStatusLabel(TokenStatus status) => switch (status) {
 
 Color _statusColor(BuildContext context, TokenStatus status) =>
     switch (status) {
-      TokenStatus.preparing => AppColors.warn,
-      TokenStatus.ready => AppColors.success,
+      TokenStatus.preparing => context.palette.warnText,
+      TokenStatus.ready => context.palette.successText,
       TokenStatus.collected => context.palette.ink50,
-      TokenStatus.unknown => AppColors.terraDeep,
+      TokenStatus.unknown => context.palette.terraText,
     };
 
 /// The token as the guest is called by it, big: about 120 logical pixels,
@@ -123,6 +123,7 @@ class FulfillmentChip extends StatelessWidget {
           ? Icons.takeout_dining_outlined
           : Icons.emoji_people_outlined,
       text: type.label,
+      background: palette.ink05,
       color: palette.ink70,
     );
   }
@@ -135,18 +136,28 @@ class PaymentTagChip extends StatelessWidget {
   final bool paid;
 
   @override
-  Widget build(BuildContext context) => _Chip(
-        icon: paid ? Icons.check_circle_outline : Icons.schedule_outlined,
-        text: paid ? 'Paid' : 'Pay at pickup',
-        color: paid ? AppColors.success : AppColors.warn,
-      );
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return _Chip(
+      icon: paid ? Icons.check_circle_outline : Icons.schedule_outlined,
+      text: paid ? 'Paid' : 'Pay at pickup',
+      background: paid ? palette.successBg : palette.warnBg,
+      color: paid ? palette.successText : palette.warnText,
+    );
+  }
 }
 
 class _Chip extends StatelessWidget {
-  const _Chip({required this.icon, required this.text, required this.color});
+  const _Chip({
+    required this.icon,
+    required this.text,
+    required this.background,
+    required this.color,
+  });
 
   final IconData icon;
   final String text;
+  final Color background;
   final Color color;
 
   @override
@@ -154,7 +165,7 @@ class _Chip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
+        color: background,
         borderRadius: const BorderRadius.all(AppRadii.pill),
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),

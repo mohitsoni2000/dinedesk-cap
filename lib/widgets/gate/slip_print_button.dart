@@ -47,7 +47,7 @@ class _SlipPrintButtonState extends ConsumerState<SlipPrintButton> {
       final again = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
-          backgroundColor: dialog.palette.surface,
+          backgroundColor: dialog.palette.elevated,
           title: const Text('Print again?', style: AppTypography.title),
           content: const Text(
               'A copy works like the original: whoever scans it first gets '

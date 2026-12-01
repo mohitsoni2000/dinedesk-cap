@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App manages light/dark surfaces directly in Flutter; disable OS OEM
+         force-dark inversion on API 29+ so inputs and cards never invert. -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">#FAF7F2</item>
+        <item name="android:colorBackground">#FAF7F2</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>

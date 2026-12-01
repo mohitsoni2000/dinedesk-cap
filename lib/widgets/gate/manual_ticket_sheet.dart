@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/tokens.dart';
+import '../app_input_box.dart';
 import '../app_surface.dart';
 import '../liquid_chrome.dart';
 import '../sheet_handle.dart';
@@ -60,25 +61,21 @@ class _ManualTicketSheetState extends State<_ManualTicketSheet> {
             Text("Today's ticket number (ET-042 or 42), or the code under the QR",
                 style: context.palette.caption),
             const SizedBox(height: 12),
-            Container(
-              decoration: BoxDecoration(
-                color: context.palette.surface,
-                borderRadius: const BorderRadius.all(AppRadii.sm),
-                border: Border.all(color: context.palette.hairline, width: 1.5),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+            AppInputBox(
               child: TextField(
                 key: const ValueKey<String>('manual-ticket-field'),
                 controller: _typed,
                 autofocus: true,
                 maxLength: 64,
                 style: AppTypography.title,
-                cursorColor: AppColors.terra,
+                cursorColor: context.palette.terraText,
                 textCapitalization: TextCapitalization.characters,
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _use(),
                 decoration: const InputDecoration(
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
                   hintText: 'ET-042',
                   counterText: '',
                 ),

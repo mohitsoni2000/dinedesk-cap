@@ -82,7 +82,7 @@ class KineticRupeeCounter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color resolvedColor = color ?? context.palette.counterPaper;
+    final Color resolvedColor = color ?? context.palette.ink;
     final NumberFormat fmt = NumberFormat.decimalPattern('en_IN');
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: amount),
@@ -158,7 +158,7 @@ class _KineticKotNumberState extends State<KineticKotNumber>
             fontFamily: AppTypography.cormorant,
             fontSize: widget.fontSize,
             fontWeight: FontWeight.w600,
-            color: AppColors.gold,
+            color: context.palette.warnText,
             fontStyle: FontStyle.italic,
             letterSpacing: 0,
             fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],

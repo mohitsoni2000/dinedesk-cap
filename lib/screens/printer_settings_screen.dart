@@ -157,12 +157,12 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
                       if (availability != null &&
                           availability != BtAvailability.ready) ...[
                         AppCard(
-                          background: AppColors.amber.withValues(alpha: 0.10),
+                          background: palette.warnBg,
                           border: Border.all(
-                              color: AppColors.amber.withValues(alpha: 0.4)),
+                              color: palette.warnText.withValues(alpha: 0.4)),
                           child: Row(children: [
-                            const Icon(Icons.bluetooth_disabled,
-                                color: AppColors.warn, size: 20),
+                            Icon(Icons.bluetooth_disabled,
+                                color: palette.warnText, size: 20),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(btAvailabilityMessage(availability),
@@ -190,8 +190,8 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
                         AppCard(
                           onTap: () => SlipQueueSheet.show(context),
                           child: Row(children: [
-                            const Icon(Icons.receipt_long_outlined,
-                                color: AppColors.warn, size: 20),
+                            Icon(Icons.receipt_long_outlined,
+                                color: palette.warnText, size: 20),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
@@ -232,7 +232,6 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
                           SwitchListTile(
                             key: const ValueKey<String>('bt-auto-print'),
                             value: settings.autoPrint,
-                            activeThumbColor: AppColors.terra500,
                             title: const Text('Print after each sale',
                                 style: AppTypography.bodyMd),
                             subtitle: Text(
@@ -246,7 +245,6 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
                           SwitchListTile(
                             key: const ValueKey<String>('bt-auto-cut'),
                             value: settings.cuts,
-                            activeThumbColor: AppColors.terra500,
                             title: const Text('Cut after each slip',
                                 style: AppTypography.bodyMd),
                             subtitle: Text(
@@ -259,7 +257,6 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
                           SwitchListTile(
                             key: const ValueKey<String>('bt-raster-qr'),
                             value: settings.qrMode == SlipQrMode.raster,
-                            activeThumbColor: AppColors.terra500,
                             title: const Text('Print the QR as an image',
                                 style: AppTypography.bodyMd),
                             subtitle: Text(
@@ -352,14 +349,14 @@ class _PrinterCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: linked
-                    ? AppColors.success.withValues(alpha: 0.12)
-                    : palette.ink05,
+                color: linked ? palette.successBg : palette.ink05,
                 borderRadius: const BorderRadius.all(AppRadii.pill),
               ),
               child: Text(linked ? 'Connected' : 'Not connected',
-                  style: AppTypography.caption
-                      .copyWith(fontWeight: FontWeight.w600)),
+                  style: AppTypography.caption.copyWith(
+                    color: linked ? palette.successText : palette.ink70,
+                    fontWeight: FontWeight.w600,
+                  )),
             ),
           ]),
           const SizedBox(height: 12),

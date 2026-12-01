@@ -10,6 +10,7 @@ import '../motion/motion.dart';
 import '../services/connection_bootstrap.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_surface.dart';
+import '../widgets/discover_pairing_sheet.dart';
 
 class ConnectingScreen extends ConsumerStatefulWidget {
   const ConnectingScreen({super.key});
@@ -32,6 +33,37 @@ class _ConnectingScreenState extends ConsumerState<ConnectingScreen>
 
   Future<void> _cancelToScan() =>
       ref.read(connectionBootstrapProvider.notifier).cancelToScan();
+
+  Future<void> _confirmCancelToScan() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: dialogContext.palette.elevated,
+        title: const Text('Clear saved pairing?', style: AppTypography.title),
+        content: const Text(
+          'The desktop just is not reachable right now — your saved login is still valid. '
+          'Clearing it means you will need to pair this phone again.',
+          style: AppTypography.bodyMd,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Keep waiting'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              'Pair again',
+              style: TextStyle(color: dialogContext.palette.dangerText),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _cancelToScan();
+    }
+  }
 
   void _retry() => ref.read(connectionBootstrapProvider.notifier).retry();
 
@@ -169,7 +201,7 @@ class _ConnectingScreenState extends ConsumerState<ConnectingScreen>
                                           'Wi-Fi is not the problem. Retrying will not help.'),
                                   _ChecklistItem(
                                       text:
-                                          'Ask the admin to open Devices on the desktop and show you a fresh QR.'),
+                                          'Scan a fresh QR or sign back in with your Phone / EMP ID.'),
                                 ]
                               : const [
                                   _ChecklistItem(
@@ -180,28 +212,38 @@ class _ConnectingScreenState extends ConsumerState<ConnectingScreen>
                                           'Is the Restro POS app running on the desktop?'),
                                   _ChecklistItem(
                                       text:
-                                          'QR codes expire — ask the admin for a fresh one.'),
+                                          'Check if the desktop IP changed or Wi-Fi switched networks.'),
                                 ],
                         ),
                       ),
                       const SizedBox(height: 20),
-                      if (pairingRejected)
+                      if (pairingRejected) ...[
+                        SizedBox(
+                          width: double.infinity,
+                          child: _CardButton(
+                            label: 'Pair with Phone / EMP ID',
+                            filled: true,
+                            onTap: () =>
+                                unawaited(DiscoverPairingSheet.show(context)),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
                         SizedBox(
                           width: double.infinity,
                           child: _CardButton(
                             label: 'Scan new QR',
-                            filled: true,
+                            filled: false,
                             onTap: _cancelToScan,
                           ),
-                        )
-                      else
+                        ),
+                      ] else
                         Row(
                           children: [
                             Expanded(
                               child: _CardButton(
                                 label: 'Scan new QR',
                                 filled: false,
-                                onTap: _cancelToScan,
+                                onTap: () => unawaited(_confirmCancelToScan()),
                               ),
                             ),
                             const SizedBox(width: 10),
@@ -251,7 +293,7 @@ class _ConnectingScreenState extends ConsumerState<ConnectingScreen>
                         const SizedBox(height: 8),
                         Text(errorMsg,
                             style: AppTypography.caption
-                                .copyWith(color: AppColors.warn),
+                                .copyWith(color: context.palette.warnText),
                             textAlign: TextAlign.center),
                       ],
                       const SizedBox(height: 20),
@@ -338,7 +380,7 @@ class _CardButton extends StatelessWidget {
         child: Text(
           label,
           style: AppTypography.bodyMd.copyWith(
-            color: filled ? Colors.white : context.palette.ink,
+            color: filled ? context.palette.onInk : context.palette.ink,
             fontWeight: FontWeight.w600,
           ),
         ),

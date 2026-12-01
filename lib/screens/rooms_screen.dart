@@ -15,6 +15,7 @@ import '../data/slot_order.dart';
 import '../data/table_open_intent.dart';
 import '../motion/motion.dart';
 import '../theme/tokens.dart';
+import '../widgets/app_input_box.dart';
 import '../widgets/page_content_clamp.dart';
 import '../widgets/dynamic_toast.dart';
 import '../widgets/liquid_chrome.dart';
@@ -136,8 +137,10 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
               false);
     }).toList();
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
+    return ColoredBox(
+      color: context.palette.paper,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
       body: SafeArea(
           bottom: false,
           child: PageContentClamp(
@@ -160,9 +163,7 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
                         }),
                       ),
                       LiquidPill(
-                        tint: connOnline
-                            ? null
-                            : AppColors.warn.withValues(alpha: 0.32),
+                        tint: connOnline ? null : context.palette.warnBg,
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -172,12 +173,19 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: connOnline
-                                    ? AppColors.success
-                                    : AppColors.warn,
+                                    ? context.palette.successText
+                                    : context.palette.warnText,
                               ),
                             ),
                             const SizedBox(width: 6),
-                            Text(connOnline ? 'ONLINE' : 'OFFLINE'),
+                            Text(
+                              connOnline ? 'ONLINE' : 'OFFLINE',
+                              style: AppTypography.pill.copyWith(
+                                color: connOnline
+                                    ? context.palette.ink
+                                    : context.palette.warnText,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -187,19 +195,14 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
                 if (_searchOpen)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: context.palette.surface,
-                        borderRadius: const BorderRadius.all(AppRadii.sm),
-                        border: Border.all(
-                            color: context.palette.hairline, width: 1.5),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: AppInputBox(
                       child: TextField(
                         autofocus: true,
-                        cursorColor: AppColors.terra,
+                        cursorColor: context.palette.terraText,
                         decoration: InputDecoration(
                           border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
                           hintText: 'Search room number or guest…',
                           icon: Icon(Icons.search,
                               color: context.palette.ink50, size: 18),
@@ -297,6 +300,7 @@ class _RoomsScreenState extends ConsumerState<RoomsScreen> {
               ],
             ),
           )),
+        ),
     );
   }
 }
@@ -465,7 +469,7 @@ class _RoomCard extends StatelessWidget {
             Positioned.fill(
               child: Container(
                 decoration: BoxDecoration(
-                  color: context.palette.ink.withValues(alpha: 0.38),
+                  color: context.palette.scrim,
                   borderRadius: const BorderRadius.all(AppRadii.lg),
                 ),
                 child: const Center(

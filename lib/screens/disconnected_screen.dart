@@ -48,7 +48,7 @@ class DisconnectedScreen extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: dialogContext.palette.surface,
+        backgroundColor: dialogContext.palette.elevated,
         title: const Text('Scan a new QR?', style: AppTypography.title),
         content: const Text(
           'This clears the current pairing — you\'ll need the admin desktop '
@@ -63,8 +63,8 @@ class DisconnectedScreen extends ConsumerWidget {
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Scan QR',
-                style: TextStyle(color: AppColors.danger)),
+            child: Text('Scan QR',
+                style: TextStyle(color: dialogContext.palette.dangerText)),
           ),
         ],
       ),
@@ -114,11 +114,11 @@ class DisconnectedScreen extends ConsumerWidget {
                           width: 64,
                           height: 64,
                           decoration: BoxDecoration(
-                            color: AppColors.warn.withValues(alpha: 0.18),
+                            color: context.palette.warnBg,
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(Icons.wifi_off_rounded,
-                              color: AppColors.warn, size: 32),
+                          child: Icon(Icons.wifi_off_rounded,
+                              color: context.palette.warnText, size: 32),
                         ),
                         const SizedBox(height: 20),
                         Text(
@@ -145,12 +145,12 @@ class DisconnectedScreen extends ConsumerWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
-                            color: AppColors.warn.withValues(alpha: 0.10),
+                            color: context.palette.warnBg,
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text('ASK THE ADMIN FOR A NEW QR',
                               style: AppTypography.micro.copyWith(
-                                color: AppColors.warn,
+                                color: context.palette.warnText,
                                 letterSpacing: 1.0,
                               )),
                         ),
@@ -179,7 +179,7 @@ class DisconnectedScreen extends ConsumerWidget {
                                 onPressed: () =>
                                     context.push('/recovery-login'),
                                 child: Text(
-                                  'Log in with employee ID instead',
+                                  'Log in with Phone / EMP ID instead',
                                   style: AppTypography.caption.copyWith(
                                     color: context.palette.ink50,
                                   ),

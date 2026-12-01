@@ -6,8 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/providers.dart';
 import '../data/currency.dart';
 import '../theme/tokens.dart';
+import 'app_input_box.dart';
 import 'app_surface.dart';
+import 'dynamic_toast.dart';
 import 'liquid_chrome.dart';
+import 'note_tag_chips.dart';
 import 'sheet_handle.dart';
 import 'stepper_button.dart';
 
@@ -73,15 +76,7 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
   @override
   void initState() {
     super.initState();
-    if (_hasVariations) {
-      _selectedVariationId = widget.item.variations.first.id;
-    }
-    for (final group in widget.item.optionGroups) {
-      if ((group.isRequired || group.minSelect > 0) &&
-          group.options.isNotEmpty) {
-        _singleSelections[group.id] = group.options.first.id;
-      }
-    }
+    _initDefaults();
     final editing = widget.editing;
     if (editing != null) _loadLine(editing);
     _noteController = TextEditingController(text: _note);
@@ -90,6 +85,77 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
         if (mounted) _noteFocusNode.requestFocus();
       });
     }
+  }
+
+  void _initDefaults() {
+    _singleSelections.clear();
+    _multiSelections.clear();
+    _addonSelections.clear();
+    _selectedVariationId =
+        _hasVariations ? widget.item.variations.first.id : null;
+    for (final group in widget.item.optionGroups) {
+      if ((group.isRequired || group.minSelect > 0) &&
+          group.options.isNotEmpty) {
+        _singleSelections[group.id] = group.options.first.id;
+      }
+    }
+  }
+
+  /// Switches an add-mode sheet into editing an existing cart [line],
+  /// preserving any note already typed in the box.
+  void _switchToLine(CartLine line) {
+    final typedNote = _noteController.text.trim();
+    _initDefaults();
+    _loadLine(line);
+    if (typedNote.isNotEmpty) {
+      _note = mergeCartNote(line.itemNote, typedNote);
+    }
+    _noteController.value = TextEditingValue(
+      text: _note,
+      selection: TextSelection.collapsed(offset: _note.length),
+    );
+    setState(() {});
+  }
+
+  Future<void> _pickLineToEdit(List<CartLine> lines) async {
+    final picked = await showModalBottomSheet<CartLine>(
+      context: context,
+      backgroundColor: context.palette.elevated,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppRadii.lg),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Choose line to edit', style: AppTypography.title),
+            const SizedBox(height: 12),
+            for (final line in lines)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  '${line.qty}× ${line.item.name}'
+                  '${line.mods.isNotEmpty ? ' · ${line.mods.join(', ')}' : ''}',
+                  style: AppTypography.bodyMd,
+                ),
+                subtitle: line.itemNote.isNotEmpty
+                    ? Text('"${line.itemNote}"',
+                        style: AppTypography.caption
+                            .copyWith(color: ctx.palette.terraText))
+                    : null,
+                trailing: Text(formatRupeesCompact(line.lineTotal),
+                    style: AppTypography.bodyMd
+                        .copyWith(fontWeight: FontWeight.w600)),
+                onTap: () => Navigator.of(ctx).pop(line),
+              ),
+            SizedBox(height: ctx.sheetBottomInset),
+          ],
+        ),
+      ),
+    );
+    if (picked != null && mounted) _switchToLine(picked);
   }
 
   /// Starts from everything the line already carries, so "Update Item"
@@ -180,6 +246,74 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
     return result;
   }
 
+  void _submit({bool applyNoteToAllCart = false}) {
+    HapticFeedback.mediumImpact();
+    final modLabels = <String>[];
+    final selectedOpts = <SelectedOption>[];
+
+    for (final option in _selectedServerOptions) {
+      modLabels.add(option.optionName);
+      selectedOpts.add(option);
+    }
+    final selectedAddonGroups = _selectedAddonGroups;
+    for (final group in selectedAddonGroups) {
+      for (final choice in group.choices) {
+        modLabels.add(choice.name);
+      }
+    }
+
+    final variationPriceDiff =
+        (_selectedVariation?.price ?? widget.item.price) - widget.item.price;
+    final allMods = [
+      if (_selectedVariation != null) _selectedVariation!.name,
+      ...modLabels,
+    ];
+    final note = _noteController.text.trim();
+    final cartNotifier = ref.read(cartProvider.notifier);
+
+    if (_existingLineUid != null) {
+      cartNotifier.updateCustomByUid(
+        _existingLineUid!,
+        item: widget.item,
+        qty: _qty,
+        mods: allMods,
+        selectedOptions: selectedOpts,
+        selectedAddons: selectedAddonGroups,
+        modsExtra: _serverOptionExtra + variationPriceDiff,
+        itemNote: note,
+        variationId: _selectedVariationId,
+        variationName: _selectedVariation?.name,
+        weight: _isWeighed ? _weight : null,
+      );
+    } else {
+      cartNotifier.addCustom(
+        item: widget.item,
+        qty: _qty,
+        mods: allMods,
+        selectedOptions: selectedOpts,
+        selectedAddons: selectedAddonGroups,
+        modsExtra: _serverOptionExtra + variationPriceDiff,
+        itemNote: note,
+        variationId: _selectedVariationId,
+        variationName: _selectedVariation?.name,
+        weight: _isWeighed ? _weight : null,
+      );
+    }
+    if (applyNoteToAllCart && note.isNotEmpty) {
+      cartNotifier.applyNoteToAll(note);
+    }
+    final overlay = Overlay.of(context, rootOverlay: true);
+    Navigator.of(context).pop();
+    if (applyNoteToAllCart && note.isNotEmpty) {
+      DynamicToast.showOn(
+        overlay,
+        message: 'Note applied to all items in cart',
+        kind: ToastKind.success,
+        duration: const Duration(seconds: 2),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final basePrice = _selectedVariation?.price ?? widget.item.price;
@@ -187,6 +321,18 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
     final total =
         _isWeighed ? unit.timesWeight(_weight ?? 0) : unit.times(_qty);
     final canAdd = !_isWeighed || (_weight != null && _weight! > 0);
+    final cart = ref.watch(cartProvider);
+    final existingItemLines = <CartLine>[
+      for (final l in cart)
+        if (l.item.id == widget.item.id) l,
+    ];
+    final totalExistingQty =
+        existingItemLines.fold<int>(0, (s, l) => s + l.qty);
+    final otherCartLines = <CartLine>[
+      for (final l in cart)
+        if (l.uid != _existingLineUid) l,
+    ];
+    final trimmedNote = _noteController.text.trim();
 
     return DraggableScrollableSheet(
       initialChildSize: 0.82,
@@ -226,6 +372,82 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
                         : formatRupeesCompact(widget.item.price),
                     style: AppTypography.title,
                   ),
+                  if (_existingLineUid == null &&
+                      existingItemLines.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: context.palette.terraSoft,
+                        borderRadius: const BorderRadius.all(AppRadii.sm),
+                        border: Border.all(color: context.palette.terraBorder),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.shopping_bag_outlined,
+                              size: 16, color: context.palette.onTerraSoft),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              existingItemLines.length == 1
+                                  ? '${existingItemLines.single.qty}× already in cart'
+                                  : '$totalExistingQty× in cart (${existingItemLines.length} lines)',
+                              style: AppTypography.caption.copyWith(
+                                color: context.palette.onTerraSoft,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (existingItemLines.length == 1)
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                foregroundColor: context.palette.onTerraSoft,
+                              ),
+                              onPressed: () =>
+                                  _switchToLine(existingItemLines.single),
+                              child: const Text('Edit existing'),
+                            )
+                          else ...[
+                            if (trimmedNote.isNotEmpty)
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  foregroundColor: context.palette.onTerraSoft,
+                                ),
+                                onPressed: () {
+                                  ref
+                                      .read(cartProvider.notifier)
+                                      .applyNoteToItem(
+                                          widget.item.id, trimmedNote);
+                                  final overlay = Overlay.of(context,
+                                      rootOverlay: true);
+                                  Navigator.of(context).pop();
+                                  DynamicToast.showOn(
+                                    overlay,
+                                    message:
+                                        'Note applied to all $totalExistingQty× ${widget.item.name}',
+                                    kind: ToastKind.success,
+                                    duration: const Duration(seconds: 2),
+                                  );
+                                },
+                                child: Text('Note all $totalExistingQty×'),
+                              ),
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                foregroundColor: context.palette.onTerraSoft,
+                              ),
+                              onPressed: () =>
+                                  _pickLineToEdit(existingItemLines),
+                              child: const Text('Pick line'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 24),
                   if (_hasVariations) ...[
                     Text('SIZE / VARIANT',
@@ -274,7 +496,7 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
                                               : FontWeight.w400,
                                       color:
                                           _selectedVariationId == variation.id
-                                              ? AppColors.terraDeep
+                                              ? context.palette.onTerraSoft
                                               : context.palette.ink,
                                     ),
                                   ),
@@ -282,7 +504,10 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
                                   Text(
                                     formatRupeesCompact(variation.price),
                                     style: AppTypography.caption.copyWith(
-                                      color: AppColors.terraDeep,
+                                      color:
+                                          _selectedVariationId == variation.id
+                                              ? context.palette.onTerraSoft
+                                              : context.palette.terraText,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
@@ -302,21 +527,16 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
                       style: AppTypography.micro.copyWith(letterSpacing: 1.2),
                     ),
                     const SizedBox(height: 8),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: context.palette.surface,
-                        borderRadius: const BorderRadius.all(AppRadii.sm),
-                        border: Border.all(
-                            color: context.palette.hairline, width: 1.5),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    AppInputBox(
                       child: TextField(
                         controller: _weightController,
-                        cursorColor: AppColors.terra,
+                        cursorColor: context.palette.terraText,
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
                         decoration: InputDecoration(
                           border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
                           hintText: 'e.g. 0.5',
                           suffixText: widget.item.measureUnit,
                         ),
@@ -439,27 +659,66 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
                   Text('SPECIAL NOTE',
                       style: AppTypography.micro.copyWith(letterSpacing: 1.4)),
                   const SizedBox(height: 8),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: context.palette.surface,
-                      borderRadius: const BorderRadius.all(AppRadii.sm),
-                      border: Border.all(
-                          color: context.palette.hairline, width: 1.5),
-                    ),
+                  NoteTagChips(
+                    controller: _noteController,
+                    tags: kItemNoteTags,
+                    onChanged: () =>
+                        setState(() => _note = _noteController.text),
+                  ),
+                  AppInputBox(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                     child: TextField(
                       controller: _noteController,
                       focusNode: _noteFocusNode,
-                      cursorColor: AppColors.terra,
+                      cursorColor: context.palette.terraText,
                       decoration: const InputDecoration(
                         border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
                         hintText: 'Allergies, prep notes…',
                       ),
-                      onChanged: (v) => _note = v,
+                      onChanged: (v) => setState(() => _note = v),
                       maxLines: 2,
                     ),
                   ),
+                  if (trimmedNote.isNotEmpty && otherCartLines.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.done_all, size: 16),
+                      label: Text(
+                        _existingLineUid != null
+                            ? 'Save & apply note to all ${cart.length} cart items'
+                            : existingItemLines.isNotEmpty
+                                ? 'Apply note to all ${cart.length} existing cart items'
+                                : 'Add & apply note to all cart items',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: context.palette.terraText,
+                        side: BorderSide(color: context.palette.terraBorder),
+                      ),
+                      onPressed: () {
+                        if (_existingLineUid == null &&
+                            existingItemLines.isNotEmpty) {
+                          ref
+                              .read(cartProvider.notifier)
+                              .applyNoteToAll(trimmedNote);
+                          final overlay =
+                              Overlay.of(context, rootOverlay: true);
+                          Navigator.of(context).pop();
+                          DynamicToast.showOn(
+                            overlay,
+                            message: 'Note applied to all items in cart',
+                            kind: ToastKind.success,
+                            duration: const Duration(seconds: 2),
+                          );
+                          return;
+                        }
+                        if (!canAdd) return;
+                        _submit(applyNoteToAllCart: true);
+                      },
+                    ),
+                  ],
                   const SizedBox(height: 24),
                 ],
               ),
@@ -489,53 +748,7 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
                       fullWidth: true,
                       leadingIcon:
                           _existingLineUid != null ? Icons.check : Icons.add,
-                      onPressed: !canAdd
-                          ? null
-                          : () {
-                              HapticFeedback.mediumImpact();
-                              final modLabels = <String>[];
-                              final selectedOpts = <SelectedOption>[];
-
-                              for (final option in _selectedServerOptions) {
-                                modLabels.add(option.optionName);
-                                selectedOpts.add(option);
-                              }
-                              final selectedAddonGroups = _selectedAddonGroups;
-                              for (final group in selectedAddonGroups) {
-                                for (final choice in group.choices) {
-                                  modLabels.add(choice.name);
-                                }
-                              }
-
-                              final variationPriceDiff =
-                                  (_selectedVariation?.price ??
-                                          widget.item.price) -
-                                      widget.item.price;
-                              final allMods = [
-                                if (_selectedVariation != null)
-                                  _selectedVariation!.name,
-                                ...modLabels,
-                              ];
-                              if (_existingLineUid != null) {
-                                ref
-                                    .read(cartProvider.notifier)
-                                    .removeByUid(_existingLineUid!);
-                              }
-                              ref.read(cartProvider.notifier).addCustom(
-                                    item: widget.item,
-                                    qty: _qty,
-                                    mods: allMods,
-                                    selectedOptions: selectedOpts,
-                                    selectedAddons: selectedAddonGroups,
-                                    modsExtra:
-                                        _serverOptionExtra + variationPriceDiff,
-                                    itemNote: _noteController.text.trim(),
-                                    variationId: _selectedVariationId,
-                                    variationName: _selectedVariation?.name,
-                                    weight: _isWeighed ? _weight : null,
-                                  );
-                              Navigator.of(context).pop();
-                            },
+                      onPressed: !canAdd ? null : () => _submit(),
                     ),
                   ),
                 ],
@@ -610,16 +823,19 @@ class _OptionTile extends StatelessWidget {
                 child: Text(label,
                     style: AppTypography.bodyMd.copyWith(
                       fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                      color:
-                          selected ? AppColors.terraDeep : context.palette.ink,
+                      color: selected
+                          ? context.palette.onTerraSoft
+                          : context.palette.ink,
                     )),
               ),
               if (showPrice)
                 Text(priceLabel,
                     style: AppTypography.caption.copyWith(
                       color: priceModifier.isPositive
-                          ? AppColors.terraDeep
-                          : AppColors.success,
+                          ? (selected
+                              ? context.palette.onTerraSoft
+                              : context.palette.terraText)
+                          : context.palette.successText,
                       fontWeight: FontWeight.w600,
                     )),
             ],
@@ -635,7 +851,8 @@ class _VegBadge extends StatelessWidget {
   const _VegBadge({required this.isVeg});
   @override
   Widget build(BuildContext context) {
-    final color = isVeg ? AppColors.success : AppColors.danger;
+    final color =
+        isVeg ? context.palette.successText : context.palette.dangerText;
     return Container(
       width: 18,
       height: 18,

@@ -9,6 +9,7 @@ import '../data/money.dart';
 import '../services/offline_guard.dart';
 import '../services/pin_guard.dart';
 import '../theme/tokens.dart';
+import 'app_input_box.dart';
 import 'app_surface.dart';
 import 'dynamic_toast.dart';
 import 'liquid_chrome.dart';
@@ -121,7 +122,8 @@ class _KotEditSheetState extends ConsumerState<KotEditSheet> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Row(
                 children: [
-                  const Icon(Icons.edit_note, color: AppColors.warn, size: 20),
+                  Icon(Icons.edit_note,
+                      color: context.palette.warnText, size: 20),
                   const SizedBox(width: 8),
                   Text('Edit KOT · ${widget.order.id}',
                       style: AppTypography.sheetTitle),
@@ -148,21 +150,17 @@ class _KotEditSheetState extends ConsumerState<KotEditSheet> {
                   Text('REASON FOR EDIT',
                       style: AppTypography.micro.copyWith(letterSpacing: 1.4)),
                   const SizedBox(height: 8),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: context.palette.surface,
-                      borderRadius: const BorderRadius.all(AppRadii.sm),
-                      border: Border.all(
-                          color: context.palette.hairline, width: 1.5),
-                    ),
+                  AppInputBox(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                     child: TextField(
                       controller: _reason,
-                      cursorColor: AppColors.terra,
+                      cursorColor: context.palette.terraText,
                       maxLines: 2,
                       decoration: const InputDecoration(
                         border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
                         hintText: 'Customer changed order, wrong item, etc.',
                         isDense: true,
                       ),
@@ -246,7 +244,7 @@ class _EditRow extends StatelessWidget {
                   if (line.isModified && !line.isRemoved)
                     Text('was ${line.originalQty} → now ${line.currentQty}',
                         style: AppTypography.micro
-                            .copyWith(color: AppColors.warn)),
+                            .copyWith(color: context.palette.warnText)),
                 ],
               ),
             ),
@@ -272,7 +270,7 @@ class _EditRow extends StatelessWidget {
                       style: AppTypography.title.copyWith(
                           fontWeight: FontWeight.w700,
                           color: line.isModified
-                              ? AppColors.warn
+                              ? context.palette.warnText
                               : context.palette.ink)),
                 )),
             AppSurface(

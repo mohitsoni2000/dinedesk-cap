@@ -33,6 +33,7 @@ import '../widgets/counter_park_actions.dart';
 import '../widgets/dynamic_toast.dart';
 import '../widgets/item_detail_sheet.dart';
 import '../widgets/kot_history_sheet.dart';
+import '../widgets/note_tag_chips.dart';
 import '../widgets/quick_action_tile.dart';
 import '../widgets/package_sheet.dart';
 import '../widgets/table_link_sheet.dart';
@@ -274,16 +275,24 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
             })
         .toList();
 
+    final existingOrderId = _activeOrderIdForSlot();
+    final isUpdate = existingOrderId != null && items.isNotEmpty;
     final response = await socketService.emitAck(
-      'order:create',
+      isUpdate ? 'order:update' : 'order:create',
       <String, dynamic>{
-        if (widget.isRoom)
-          'room_id': widget.tableId
-        else
-          'table_id': widget.tableId,
-        'items': items,
-        'notes': notes,
-        'order_type': widget.isRoom ? 'room' : 'dine_in',
+        if (isUpdate) ...{
+          'order_id': existingOrderId,
+          'items_add': items,
+          'notes': notes,
+        } else ...{
+          if (widget.isRoom)
+            'room_id': widget.tableId
+          else
+            'table_id': widget.tableId,
+          'items': items,
+          'notes': notes,
+          'order_type': widget.isRoom ? 'room' : 'dine_in',
+        },
       },
     );
 
@@ -347,7 +356,7 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
     final choice = await showDialog<String>(
       context: context,
       builder: (dialog) => AlertDialog(
-        backgroundColor: dialog.palette.surface,
+        backgroundColor: dialog.palette.elevated,
         title: const Text('Leave this order?', style: AppTypography.title),
         content: Text(
             '${count == 1 ? '1 item is' : '$count items are'} in the cart. '
@@ -360,8 +369,8 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(dialog).pop('discard'),
-            child: const Text('Discard',
-                style: TextStyle(color: AppColors.danger)),
+            child: Text('Discard',
+                style: TextStyle(color: dialog.palette.dangerText)),
           ),
           TextButton(
             onPressed: () => Navigator.of(dialog).pop('park'),
@@ -387,7 +396,7 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: context.palette.surface,
+        backgroundColor: context.palette.elevated,
         title: const Text('Discard draft?', style: AppTypography.title),
         content: Text(
             '${cart.length} unsent ${cart.length == 1 ? "item" : "items"} will be lost. '
@@ -400,8 +409,8 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Discard',
-                style: TextStyle(color: AppColors.danger)),
+            child: Text('Discard',
+                style: TextStyle(color: context.palette.dangerText)),
           ),
         ],
       ),
@@ -415,7 +424,7 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: context.palette.surface,
+        backgroundColor: context.palette.elevated,
         title: const Text('Clear cart?', style: AppTypography.title),
         content: Text(
           '${cart.length} ${cart.length == 1 ? "item" : "items"} will be removed.',
@@ -428,8 +437,8 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child:
-                const Text('Clear', style: TextStyle(color: AppColors.danger)),
+            child: Text('Clear',
+                style: TextStyle(color: context.palette.dangerText)),
           ),
         ],
       ),
@@ -464,40 +473,187 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
   }
 
   Future<void> _showNotesDialog() async {
-    final current = ref.read(orderNotesProvider);
-    final controller = TextEditingController(text: current);
-    await showDialog<void>(
+    final cart = ref.read(cartProvider);
+    final totalUnits = cart.fold<int>(0, (sum, line) => sum + line.qty);
+    final result = await showNoteEditorDialog(
+      context,
+      title: 'Order note',
+      hintText: 'e.g. Birthday table, extra napkins, VIP…',
+      tags: kOrderNoteTags,
+      initialNote: ref.read(orderNotesProvider),
+      secondaryToggleLabel: cart.isNotEmpty
+          ? 'Also apply to all $totalUnits ${totalUnits == 1 ? 'item' : 'items'} in cart'
+          : null,
+    );
+    if (result == null || !mounted) return;
+    ref.read(orderNotesProvider.notifier).state = result.note;
+    if (result.secondaryChecked && result.note.isNotEmpty) {
+      ref.read(cartProvider.notifier).applyNoteToAll(result.note);
+      DynamicToast.show(
+        context,
+        message: 'Note applied to order & all items in cart',
+        kind: ToastKind.success,
+        duration: const Duration(seconds: 2),
+      );
+    }
+  }
+
+  Future<void> _showAllItemsNoteDialog() =>
+      showApplyNoteToAllCartItemsDialog(context, ref);
+
+  Future<void> _openExistingOrNewItemSheet(
+    BuildContext context,
+    MenuItem item, {
+    required bool autoFocusNote,
+  }) async {
+    final lines =
+        ref.read(cartProvider).where((l) => l.item.id == item.id).toList();
+    if (lines.isEmpty) {
+      await ItemDetailSheet.show(context, item, autoFocusNote: autoFocusNote);
+      return;
+    }
+    if (lines.length == 1) {
+      await ItemDetailSheet.show(
+        context,
+        item,
+        autoFocusNote: autoFocusNote,
+        editing: lines.single,
+      );
+      return;
+    }
+    await _showMultiLineItemSheet(item, lines, autoFocusNote: autoFocusNote);
+  }
+
+  Future<void> _showMultiLineItemSheet(
+    MenuItem item,
+    List<CartLine> lines, {
+    required bool autoFocusNote,
+  }) async {
+    final totalQty = lines.fold<int>(0, (sum, l) => sum + l.qty);
+    await showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: ctx.palette.surface,
-        title: const Text('Order note', style: AppTypography.title),
-        content: TextField(
-          controller: controller,
-          maxLines: 3,
-          autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'e.g. Birthday table, extra napkins, VIP…',
-            border: OutlineInputBorder(),
-          ),
+      backgroundColor: context.palette.elevated,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppRadii.lg),
+      ),
+      builder: (sheetCtx) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${item.name} ($totalQty× in cart)',
+                style: AppTypography.headline),
+            const SizedBox(height: 4),
+            Text(
+              'Apply a note to all $totalQty× or pick one line to edit',
+              style: AppTypography.caption,
+            ),
+            const SizedBox(height: 14),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: sheetCtx.palette.terraSoft,
+                  borderRadius: const BorderRadius.all(AppRadii.sm),
+                ),
+                child: Icon(Icons.done_all,
+                    size: 18, color: sheetCtx.palette.onTerraSoft),
+              ),
+              title: Text(
+                'Apply note to all $totalQty× ${item.name}',
+                style:
+                    AppTypography.bodyMd.copyWith(fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text('Updates every line of this item in cart',
+                  style: AppTypography.caption),
+              onTap: () async {
+                Navigator.of(sheetCtx).pop();
+                final firstNote = lines.first.itemNote.trim();
+                final allSameNote =
+                    lines.every((l) => l.itemNote.trim() == firstNote);
+                final result = await showNoteEditorDialog(
+                  context,
+                  title: 'Note for all $totalQty× ${item.name}',
+                  hintText: 'Allergies, prep notes…',
+                  tags: kItemNoteTags,
+                  initialNote: allSameNote ? firstNote : '',
+                  helperText: allSameNote
+                      ? null
+                      : 'Existing notes on individual lines will be kept.',
+                  confirmLabel: 'Apply to All',
+                );
+                if (result == null || !mounted) return;
+                if (allSameNote) {
+                  ref
+                      .read(cartProvider.notifier)
+                      .applyNoteToItem(item.id, result.note, replace: true);
+                } else {
+                  if (result.note.isEmpty) return;
+                  ref
+                      .read(cartProvider.notifier)
+                      .applyNoteToItem(item.id, result.note);
+                }
+                DynamicToast.show(
+                  context,
+                  message: result.note.isEmpty
+                      ? 'Note cleared on ${item.name}'
+                      : 'Note applied to all $totalQty× ${item.name}',
+                  kind: ToastKind.success,
+                  duration: const Duration(seconds: 2),
+                );
+              },
+            ),
+            Divider(height: 1, color: sheetCtx.palette.ink10),
+            for (final line in lines)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Text(
+                  '${line.qty}×',
+                  style: AppTypography.title
+                      .copyWith(color: sheetCtx.palette.terraText),
+                ),
+                title: Text(
+                  line.mods.isNotEmpty ? line.mods.join(' · ') : item.name,
+                  style: AppTypography.bodyMd,
+                ),
+                subtitle: line.itemNote.isNotEmpty
+                    ? Text('"${line.itemNote}"',
+                        style: AppTypography.caption
+                            .copyWith(color: sheetCtx.palette.terraText))
+                    : const Text('Tap to edit', style: AppTypography.caption),
+                trailing: Icon(Icons.chevron_right,
+                    size: 18, color: sheetCtx.palette.ink30),
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  ItemDetailSheet.show(
+                    context,
+                    item,
+                    autoFocusNote: autoFocusNote,
+                    editing: line,
+                  );
+                },
+              ),
+            const SizedBox(height: 4),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Add as new line'),
+                onPressed: () {
+                  Navigator.of(sheetCtx).pop();
+                  ItemDetailSheet.show(context, item,
+                      autoFocusNote: autoFocusNote);
+                },
+              ),
+            ),
+            SizedBox(height: sheetCtx.sheetBottomInset),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              ref.read(orderNotesProvider.notifier).state =
-                  controller.text.trim();
-              Navigator.of(ctx).pop();
-            },
-            child:
-                const Text('Save', style: TextStyle(color: AppColors.terra500)),
-          ),
-        ],
       ),
     );
-    controller.dispose();
   }
 
   void _addOrConfigure(BuildContext context, MenuItem item,
@@ -525,11 +681,11 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
     ref.read(feedbackServiceProvider).fire(const FeedbackMedium());
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: context.palette.surface,
+      backgroundColor: context.palette.elevated,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: AppRadii.lg),
       ),
-      builder: (_) => Padding(
+      builder: (sheetCtx) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -545,7 +701,7 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
                     icon: Icons.add,
                     label: 'Add',
                     onTap: () {
-                      Navigator.of(context).pop();
+                      Navigator.of(sheetCtx).pop();
                       _addOrConfigure(context, item);
                     },
                   ),
@@ -556,8 +712,9 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
                     icon: Icons.info_outline,
                     label: 'Details',
                     onTap: () {
-                      Navigator.of(context).pop();
-                      ItemDetailSheet.show(context, item);
+                      Navigator.of(sheetCtx).pop();
+                      _openExistingOrNewItemSheet(context, item,
+                          autoFocusNote: false);
                     },
                   ),
                 ),
@@ -567,17 +724,9 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
                     icon: Icons.edit_note,
                     label: 'Add Note',
                     onTap: () {
-                      Navigator.of(context).pop();
-                      // A note is for the item already in the cart; with
-                      // more than one line of it there is no telling which,
-                      // so it starts a new line.
-                      final lines = ref
-                          .read(cartProvider)
-                          .where((l) => l.item.id == item.id)
-                          .toList();
-                      ItemDetailSheet.show(context, item,
-                          autoFocusNote: true,
-                          editing: lines.length == 1 ? lines.single : null);
+                      Navigator.of(sheetCtx).pop();
+                      _openExistingOrNewItemSheet(context, item,
+                          autoFocusNote: true);
                     },
                   ),
                 ),
@@ -591,13 +740,13 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
                   icon: const Icon(Icons.visibility_off_outlined, size: 18),
                   label: Text('Hide for ${_area.areaLabel}'),
                   onPressed: () {
-                    Navigator.of(context).pop();
+                    Navigator.of(sheetCtx).pop();
                     _hideForArea(item);
                   },
                 ),
               ),
             ],
-            SizedBox(height: context.sheetBottomInset),
+            SizedBox(height: sheetCtx.sheetBottomInset),
           ],
         ),
       ),
@@ -923,7 +1072,8 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
                           if (!isTableAction &&
                               !canUnlink &&
                               !flags.packages &&
-                              !_area.canToggle) {
+                              !_area.canToggle &&
+                              cartIsEmpty) {
                             return const SizedBox.shrink();
                           }
                           return PopupMenuButton<String>(
@@ -964,6 +1114,9 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
                                     where: _areaWhere(),
                                     onChanged: _loadMenuArea,
                                   );
+                                  break;
+                                case 'note_all':
+                                  _showAllItemsNoteDialog();
                                   break;
                                 case 'clear_cart':
                                   _confirmClearCart();
@@ -1042,16 +1195,31 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
                                 ),
                               if (!cartIsEmpty) ...[
                                 const PopupMenuDivider(),
+                                if (!_readOnly)
+                                  PopupMenuItem(
+                                    value: 'note_all',
+                                    child: Row(
+                                      children: [
+                                        Icon(Icons.edit_note,
+                                            size: 18, color: ctx.palette.ink70),
+                                        const SizedBox(width: 8),
+                                        const Text('Note for all items',
+                                            style: AppTypography.bodyMd),
+                                      ],
+                                    ),
+                                  ),
                                 PopupMenuItem(
                                   value: 'clear_cart',
                                   child: Row(
                                     children: [
-                                      const Icon(Icons.delete_sweep_outlined,
-                                          size: 18, color: AppColors.danger),
+                                      Icon(Icons.delete_sweep_outlined,
+                                          size: 18,
+                                          color: context.palette.dangerText),
                                       const SizedBox(width: 8),
                                       Text('Clear Cart',
                                           style: AppTypography.bodyMd.copyWith(
-                                              color: AppColors.danger)),
+                                              color:
+                                                  context.palette.dangerText)),
                                     ],
                                   ),
                                 ),
@@ -1178,6 +1346,20 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
                       ),
                     ),
                   ),
+                  if (runningOrder != null &&
+                      runningOrder.items.isNotEmpty &&
+                      !_searchOpen)
+                    _QuickRepeatBar(
+                      items: runningOrder.items,
+                      menu: menu,
+                      onRepeat: (menuItem) {
+                        CartFlight.fly(context);
+                        _addOrConfigure(context, menuItem);
+                        ref
+                            .read(feedbackServiceProvider)
+                            .fire(const FeedbackLight());
+                      },
+                    ),
                   _ZoneReveal(
                     visible: !wide && !_searchOpen && cartIsEmpty,
                     scroll: _scrollCollapse,
@@ -1282,8 +1464,8 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
                                             height: 8,
                                             decoration: BoxDecoration(
                                               color: item.isVeg
-                                                  ? AppColors.success
-                                                  : AppColors.danger,
+                                                  ? context.palette.successText
+                                                  : context.palette.dangerText,
                                               shape: BoxShape.circle,
                                             ),
                                           ),
@@ -1411,9 +1593,28 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
                                                           cartProvider.notifier)
                                                       .decrementPlainLine(
                                                           menuItem.id),
-                                                  onTap: () =>
+                                                  onEditInCart: _readOnly
+                                                      ? null
+                                                      : () =>
+                                                          _openExistingOrNewItemSheet(
+                                                              context,
+                                                              menuItem,
+                                                              autoFocusNote:
+                                                                  false),
+                                                  onTap: () {
+                                                    if (_itemNeedsSheet(
+                                                        menuItem,
+                                                        variationsEnabled: ref
+                                                            .read(flagsProvider)
+                                                            .itemVariations)) {
                                                       ItemDetailSheet.show(
-                                                          context, menuItem),
+                                                          context, menuItem);
+                                                    } else {
+                                                      CartFlight.fly(context);
+                                                      _addOrConfigure(
+                                                          context, menuItem);
+                                                    }
+                                                  },
                                                   onLongPress: _readOnly
                                                       ? null
                                                       : () =>
@@ -1457,15 +1658,16 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 12, vertical: 8),
                         decoration: BoxDecoration(
-                          color: AppColors.amber.withValues(alpha: 0.12),
+                          color: context.palette.warnBg,
                           borderRadius: const BorderRadius.all(AppRadii.sm),
                           border: Border.all(
-                              color: AppColors.amber.withValues(alpha: 0.3)),
+                              color: context.palette.warnText
+                                  .withValues(alpha: 0.35)),
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.auto_awesome,
-                                color: AppColors.amber, size: 16),
+                            Icon(Icons.auto_awesome,
+                                color: context.palette.warnText, size: 16),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
@@ -1487,14 +1689,16 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
                                     horizontal: 10, vertical: 4),
                                 decoration: BoxDecoration(
                                   color: _readOnly
-                                      ? Colors.grey.shade400
-                                      : AppColors.amber,
+                                      ? context.palette.ink30
+                                      : AppColors.warn,
                                   borderRadius:
                                       const BorderRadius.all(AppRadii.pill),
                                 ),
                                 child: Text('Send',
                                     style: AppTypography.caption.copyWith(
-                                        color: Colors.white,
+                                        color: _readOnly
+                                            ? context.palette.onInk
+                                            : AppColors.ink,
                                         fontWeight: FontWeight.w700)),
                               ),
                             ),
@@ -1703,6 +1907,11 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
                               runningOrder.itemCount > 0)
                           ? () => _printSummary(runningOrder.id)
                           : null,
+                      onEditOrderNote: (!_readOnly && flags.orderNotes)
+                          ? _showNotesDialog
+                          : null,
+                      onNoteAllItems:
+                          (!_readOnly && !cartIsEmpty) ? _showAllItemsNoteDialog : null,
                     ),
                   ),
                 ],
@@ -1751,7 +1960,7 @@ class _SectionChip extends StatelessWidget {
               decoration: BoxDecoration(
                 color: Color.lerp(
                     palette.isDark
-                        ? Colors.white.withValues(alpha: 0.08)
+                        ? palette.surface
                         : Colors.white.withValues(alpha: 0.6),
                     fillTarget,
                     t),
@@ -1767,7 +1976,7 @@ class _SectionChip extends StatelessWidget {
         child: Center(
           child: Text(label,
               style: AppTypography.caption.copyWith(
-                color: selected ? Colors.white : palette.ink,
+                color: selected ? palette.onSelectedPill : palette.ink,
                 fontWeight: FontWeight.w600,
               )),
         ),
@@ -1779,7 +1988,12 @@ class _SectionChip extends StatelessWidget {
 class _OrderNoteRow extends StatelessWidget {
   final String note;
   final VoidCallback onTap;
-  const _OrderNoteRow({required this.note, required this.onTap});
+  final EdgeInsetsGeometry margin;
+  const _OrderNoteRow({
+    required this.note,
+    required this.onTap,
+    this.margin = const EdgeInsets.fromLTRB(16, 0, 16, 0),
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1787,19 +2001,19 @@ class _OrderNoteRow extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+        margin: margin,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: hasNote
-              ? (context.palette.isDark
-                  ? AppColors.terra600.withValues(alpha: 0.28)
-                  : AppColors.terra50)
+              ? context.palette.terraSoft
               : context.palette.isDark
-                  ? Colors.white.withValues(alpha: 0.08)
+                  ? context.palette.surface
                   : Colors.white.withValues(alpha: 0.5),
           borderRadius: const BorderRadius.all(AppRadii.sm),
           border: Border.all(
-            color: hasNote ? AppColors.terra200 : context.palette.ink10,
+            color: hasNote
+                ? context.palette.terraBorder
+                : context.palette.ink10,
           ),
         ),
         child: Row(
@@ -1807,14 +2021,18 @@ class _OrderNoteRow extends StatelessWidget {
             Icon(
               hasNote ? Icons.notes : Icons.add_comment_outlined,
               size: 15,
-              color: hasNote ? AppColors.terra600 : context.palette.ink30,
+              color: hasNote
+                  ? context.palette.onTerraSoft
+                  : context.palette.ink30,
             ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 hasNote ? note : 'Add order note…',
                 style: AppTypography.caption.copyWith(
-                  color: hasNote ? context.palette.ink : context.palette.ink30,
+                  color: hasNote
+                      ? context.palette.onTerraSoft
+                      : context.palette.ink30,
                   fontWeight: hasNote ? FontWeight.w600 : FontWeight.w400,
                 ),
                 maxLines: 1,
@@ -1873,8 +2091,8 @@ class _RunningOrderCardState extends State<_RunningOrderCard> {
               onTap: () => setState(() => _expanded = !_expanded),
               child: Row(
                 children: [
-                  const Icon(Icons.restaurant_menu,
-                      size: 16, color: AppColors.terra600),
+                  Icon(Icons.restaurant_menu,
+                      size: 16, color: context.palette.terraText),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -1953,10 +2171,10 @@ class _RunningOrderCardState extends State<_RunningOrderCard> {
                         ],
                         if (widget.cartIsEmpty && widget.showPrintSummary) ...[
                           const SizedBox(height: 10),
-                          const Divider(
+                          Divider(
                               height: 1,
                               thickness: 1,
-                              color: AppColors.terra200),
+                              color: context.palette.terraBorder),
                           const SizedBox(height: 8),
                           Row(
                             children: [
@@ -1967,9 +2185,9 @@ class _RunningOrderCardState extends State<_RunningOrderCard> {
                                       size: 14),
                                   label: const Text('Print Summary'),
                                   style: OutlinedButton.styleFrom(
-                                    foregroundColor: AppColors.terra600,
-                                    side: const BorderSide(
-                                        color: AppColors.terra300),
+                                    foregroundColor: context.palette.terraText,
+                                    side: BorderSide(
+                                        color: context.palette.terraBorder),
                                     textStyle: AppTypography.caption
                                         .copyWith(fontWeight: FontWeight.w600),
                                     padding:
@@ -2127,18 +2345,22 @@ class _ItemRow extends ConsumerWidget {
   final VoidCallback onAdd;
   final VoidCallback onDecrement;
   final VoidCallback onTap;
+  final VoidCallback? onEditInCart;
   final VoidCallback? onLongPress;
   const _ItemRow({
     required this.item,
     required this.onAdd,
     required this.onDecrement,
     required this.onTap,
+    this.onEditInCart,
     this.onLongPress,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final simpleQty = ref.watch(plainCartQtyProvider(item.id));
+    final totalQty = ref.watch(itemCartQtyProvider(item.id));
+    final configuredQty = totalQty - simpleQty;
     final unavailable = !item.available;
     final hasVariations = item.variations.isNotEmpty;
     final needsSheet = _itemNeedsSheet(item);
@@ -2175,7 +2397,8 @@ class _ItemRow extends ConsumerWidget {
                             child: Text(
                               '${item.variations.length} SIZES',
                               style: AppTypography.pill.copyWith(
-                                  color: AppColors.terraInk, fontSize: 8.5),
+                                  color: context.palette.onTerraSoft,
+                                  fontSize: 8.5),
                             ),
                           ),
                         ],
@@ -2184,13 +2407,12 @@ class _ItemRow extends ConsumerWidget {
                           Container(
                             padding: AppChipPadding.statusBadge,
                             decoration: BoxDecoration(
-                              color: AppColors.warn
-                                  .withValues(alpha: AppAlphas.warnOverlay),
+                              color: context.palette.warnBg,
                               borderRadius: const BorderRadius.all(AppRadii.xs),
                             ),
                             child: Text('86',
                                 style: AppTypography.micro.copyWith(
-                                  color: AppColors.warn,
+                                  color: context.palette.warnText,
                                   letterSpacing: 0.6,
                                 )),
                           ),
@@ -2210,6 +2432,35 @@ class _ItemRow extends ConsumerWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    if (configuredQty > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: GestureDetector(
+                          onTap: unavailable ? null : onEditInCart,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: context.palette.terraSoft,
+                              borderRadius:
+                                  const BorderRadius.all(AppRadii.pill),
+                              border: Border.all(
+                                  color: context.palette.terraBorder),
+                            ),
+                            child: Text(
+                              simpleQty > 0
+                                  ? '$configuredQty noted/custom · edit'
+                                  : '$totalQty in cart · edit',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.micro.copyWith(
+                                color: context.palette.onTerraSoft,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -2231,12 +2482,12 @@ class _ItemRow extends ConsumerWidget {
                           child: Container(
                             width: 32,
                             height: 32,
-                            decoration: const BoxDecoration(
-                              color: AppColors.ink,
+                            decoration: BoxDecoration(
+                              color: context.palette.ink,
                               shape: BoxShape.circle,
                             ),
-                            child: const Icon(Icons.add,
-                                color: Colors.white, size: 18),
+                            child: Icon(Icons.add,
+                                color: context.palette.onInk, size: 18),
                           ),
                         ),
                       ),
@@ -2306,7 +2557,7 @@ class _StepperButton extends StatelessWidget {
                 color: context.palette.terraSoft,
                 borderRadius: const BorderRadius.all(AppRadii.pill),
               ),
-              child: Icon(icon, size: 15, color: AppColors.terraDeep),
+              child: Icon(icon, size: 15, color: context.palette.onTerraSoft),
             ),
           ),
         ),
@@ -2320,7 +2571,8 @@ class _VegMark extends StatelessWidget {
   const _VegMark({required this.isVeg});
   @override
   Widget build(BuildContext context) {
-    final color = isVeg ? AppColors.success : AppColors.danger;
+    final color =
+        isVeg ? context.palette.successText : context.palette.dangerText;
     return Container(
       width: 14,
       height: 14,
@@ -2502,6 +2754,8 @@ class _OrderSideRail extends ConsumerWidget {
   final VoidCallback? onSendKot;
   final VoidCallback? onViewBill;
   final VoidCallback? onPrintSummary;
+  final VoidCallback? onEditOrderNote;
+  final VoidCallback? onNoteAllItems;
   const _OrderSideRail({
     required this.runningOrder,
     required this.readOnly,
@@ -2510,6 +2764,8 @@ class _OrderSideRail extends ConsumerWidget {
     required this.onSendKot,
     required this.onViewBill,
     required this.onPrintSummary,
+    this.onEditOrderNote,
+    this.onNoteAllItems,
   });
 
   @override
@@ -2527,19 +2783,45 @@ class _OrderSideRail extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('This order', style: AppTypography.headline),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'This order',
+                  style: AppTypography.headline,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (onNoteAllItems != null && cart.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    foregroundColor: palette.terraText,
+                  ),
+                  onPressed: onNoteAllItems,
+                  icon: const Icon(Icons.edit_note, size: 16),
+                  label: const Text('Note all'),
+                ),
+              ],
+            ],
+          ),
           const SizedBox(height: 10),
           if (hasRunning) ...[
             AppCard(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              border: Border.all(color: AppColors.terra200),
+              border: Border.all(color: palette.terraBorder),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.receipt_long,
-                          size: 16, color: AppColors.terraDeep),
+                      Icon(Icons.receipt_long,
+                          size: 16, color: palette.terraText),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -2609,8 +2891,10 @@ class _OrderSideRail extends ConsumerWidget {
                       itemBuilder: (_, i) {
                         final l = cart[i];
                         return InkWell(
-                          onTap: () => ItemDetailSheet.show(context, l.item,
-                              editing: l),
+                          onTap: readOnly
+                              ? null
+                              : () => ItemDetailSheet.show(context, l.item,
+                                  editing: l),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 12, vertical: 9),
@@ -2620,7 +2904,7 @@ class _OrderSideRail extends ConsumerWidget {
                                 Text('${l.qty}×',
                                     style: AppTypography.caption.copyWith(
                                         fontWeight: FontWeight.w800,
-                                        color: AppColors.terraDeep)),
+                                        color: palette.terraText)),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Column(
@@ -2642,7 +2926,7 @@ class _OrderSideRail extends ConsumerWidget {
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: AppTypography.micro
-                                              .copyWith(color: AppColors.terraDeep),
+                                              .copyWith(color: palette.terraText),
                                         ),
                                     ],
                                   ),
@@ -2659,7 +2943,14 @@ class _OrderSideRail extends ConsumerWidget {
                     ),
                   ),
           ),
-          if (notes.isNotEmpty) ...[
+          if (onEditOrderNote != null && cart.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _OrderNoteRow(
+              note: notes,
+              onTap: onEditOrderNote!,
+              margin: EdgeInsets.zero,
+            ),
+          ] else if (notes.isNotEmpty) ...[
             const SizedBox(height: 8),
             Row(
               children: [
@@ -2707,8 +2998,8 @@ class _OrderSideRail extends ConsumerWidget {
                         size: 16),
                     label: const Text('Send KOT'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.terra600,
-                      side: const BorderSide(color: AppColors.terra300),
+                      foregroundColor: palette.terraText,
+                      side: BorderSide(color: palette.terraBorder),
                       textStyle: AppTypography.caption
                           .copyWith(fontWeight: FontWeight.w700),
                       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -2847,17 +3138,17 @@ class _ParkedPill extends ConsumerWidget {
             decoration: BoxDecoration(
               color: context.palette.terraSoft,
               borderRadius: const BorderRadius.all(AppRadii.pill),
-              border: Border.all(color: AppColors.terra200),
+              border: Border.all(color: context.palette.terraBorder),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.bookmark,
-                    size: 14, color: AppColors.terraDeep),
+                Icon(Icons.bookmark,
+                    size: 14, color: context.palette.onTerraSoft),
                 const SizedBox(width: 4),
                 Text('Parked $count',
                     style: AppTypography.caption.copyWith(
-                        color: AppColors.terraDeep,
+                        color: context.palette.onTerraSoft,
                         fontWeight: FontWeight.w700)),
               ],
             ),
@@ -2885,14 +3176,15 @@ class _PendingCheckoutBanner extends ConsumerWidget {
         margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: AppColors.amber.withValues(alpha: 0.12),
+          color: context.palette.warnBg,
           borderRadius: const BorderRadius.all(AppRadii.sm),
-          border: Border.all(color: AppColors.amber.withValues(alpha: 0.4)),
+          border: Border.all(
+              color: context.palette.warnText.withValues(alpha: 0.4)),
         ),
         child: Row(
           children: [
-            const Icon(Icons.sync_problem_outlined,
-                size: 16, color: AppColors.warn),
+            Icon(Icons.sync_problem_outlined,
+                size: 16, color: context.palette.warnText),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -2904,6 +3196,107 @@ class _PendingCheckoutBanner extends ConsumerWidget {
             Icon(Icons.chevron_right, size: 18, color: context.palette.ink50),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _QuickRepeatBar extends StatelessWidget {
+  final List<ServerOrderItem> items;
+  final List<MenuItem> menu;
+  final ValueChanged<MenuItem> onRepeat;
+
+  const _QuickRepeatBar({
+    required this.items,
+    required this.menu,
+    required this.onRepeat,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final seenIds = <String>{};
+    final distinctItems = <(ServerOrderItem, MenuItem)>[];
+    for (final item in items) {
+      if (seenIds.add(item.itemId)) {
+        final menuItem = menu.where((m) => m.id == item.itemId).firstOrNull;
+        if (menuItem != null && menuItem.available) {
+          distinctItems.add((item, menuItem));
+        }
+      }
+    }
+
+    if (distinctItems.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.replay_rounded,
+                  size: 14, color: context.palette.terraText),
+              const SizedBox(width: 4),
+              Text(
+                'REPEAT TABLE ITEMS',
+                style: AppTypography.micro.copyWith(
+                  letterSpacing: 1.2,
+                  color: context.palette.terraText,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 34,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: distinctItems.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (ctx, i) {
+                final (_, menuItem) = distinctItems[i];
+                return GestureDetector(
+                  onTap: () => onRepeat(menuItem),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: context.palette.surface,
+                      borderRadius: const BorderRadius.all(AppRadii.pill),
+                      border: Border.all(
+                        color: context.palette.terraBorder,
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.add,
+                            size: 14, color: context.palette.terraText),
+                        const SizedBox(width: 4),
+                        Text(
+                          menuItem.name,
+                          style: AppTypography.caption.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: context.palette.ink,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          formatRupeesCompact(menuItem.price),
+                          style: AppTypography.micro.copyWith(
+                            color: context.palette.ink50,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

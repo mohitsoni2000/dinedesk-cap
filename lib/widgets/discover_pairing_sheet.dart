@@ -5,12 +5,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/providers.dart';
 import '../motion/motion.dart';
+import '../services/biometric_service.dart';
 import '../services/discovery_service.dart';
 import '../services/pairing_uri.dart';
 import '../services/session_service.dart';
 import '../services/socket_service.dart';
 import '../theme/tokens.dart';
 import 'app_surface.dart';
+import 'login_identifier_toggle.dart';
 import 'sheet_handle.dart';
 
 enum _DiscoverStage { searching, none, multiple, manual, form }
@@ -29,10 +31,28 @@ class DiscoverPairingSheet {
       builder: (_) => const _DiscoverPairingSheetBody(),
     );
   }
+
+  /// Exposes the sheet body for widget tests without running live mDNS/UDP
+  /// discovery.
+  @visibleForTesting
+  static Widget bodyForTest({
+    DiscoveredDesk? initialDesk,
+    Future<List<DiscoveredDesk>> Function()? scanDesks,
+  }) =>
+      _DiscoverPairingSheetBody(
+        initialDesk: initialDesk,
+        scanDesks: scanDesks,
+      );
 }
 
 class _DiscoverPairingSheetBody extends ConsumerStatefulWidget {
-  const _DiscoverPairingSheetBody();
+  final DiscoveredDesk? initialDesk;
+  final Future<List<DiscoveredDesk>> Function()? scanDesks;
+
+  const _DiscoverPairingSheetBody({
+    this.initialDesk,
+    this.scanDesks,
+  });
 
   @override
   ConsumerState<_DiscoverPairingSheetBody> createState() =>
@@ -49,6 +69,9 @@ class _DiscoverPairingSheetBodyState
   final _portCtrl = TextEditingController(text: '8080');
   final _employeeIdCtrl = TextEditingController();
   final _pinCtrl = TextEditingController();
+  final _identifierFocusNode = FocusNode();
+  final _identifierDrafts = LoginIdentifierDrafts();
+  LoginIdentifierMode _identifierMode = LoginIdentifierMode.phone;
 
   bool _submitting = false;
   String? _error;
@@ -57,7 +80,12 @@ class _DiscoverPairingSheetBodyState
   @override
   void initState() {
     super.initState();
-    _search();
+    if (widget.initialDesk != null) {
+      _selected = widget.initialDesk;
+      _stage = _DiscoverStage.form;
+    } else {
+      _search();
+    }
     _loadLastEmployeeId();
     _loadLastKnownDesk();
   }
@@ -65,8 +93,15 @@ class _DiscoverPairingSheetBodyState
   Future<void> _loadLastEmployeeId() async {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(_lastEmployeeIdKey);
-    if (saved == null || !mounted) return;
-    _employeeIdCtrl.text = saved;
+    if (saved == null ||
+        saved.isEmpty ||
+        !mounted ||
+        _employeeIdCtrl.text.isNotEmpty) {
+      return;
+    }
+    setState(() {
+      _identifierMode = _identifierDrafts.seed(saved, _employeeIdCtrl);
+    });
   }
 
   Future<void> _loadLastKnownDesk() async {
@@ -100,13 +135,29 @@ class _DiscoverPairingSheetBodyState
     _portCtrl.dispose();
     _employeeIdCtrl.dispose();
     _pinCtrl.dispose();
+    _identifierFocusNode.dispose();
     super.dispose();
+  }
+
+  void _switchIdentifierMode(LoginIdentifierMode next) {
+    final switched = _identifierDrafts.switchMode(
+      current: _identifierMode,
+      next: next,
+      controller: _employeeIdCtrl,
+      focusNode: _identifierFocusNode,
+      isMounted: () => mounted,
+    );
+    if (switched == _identifierMode && _error == null) return;
+    setState(() {
+      _identifierMode = switched;
+      _error = null;
+    });
   }
 
   Future<void> _search() async {
     setState(() => _stage = _DiscoverStage.searching);
-    final found = await scanForDesks();
-    if (!mounted) return;
+    final found = await (widget.scanDesks ?? scanForDesks)();
+    if (!mounted || _stage != _DiscoverStage.searching) return;
     if (found.isEmpty) {
       setState(() => _stage = _DiscoverStage.none);
     } else if (found.length == 1) {
@@ -152,7 +203,7 @@ class _DiscoverPairingSheetBodyState
     final employeeId = _employeeIdCtrl.text.trim();
     final pin = _pinCtrl.text.trim();
     if (desk == null || employeeId.isEmpty || pin.isEmpty) {
-      setState(() => _error = 'Enter your employee ID and PIN');
+      setState(() => _error = _identifierMode.emptyErrorWithPin);
       return;
     }
 
@@ -171,6 +222,11 @@ class _DiscoverPairingSheetBodyState
         await (await SharedPreferences.getInstance())
             .setString(_lastEmployeeIdKey, employeeId);
         await _saveLastKnownDesk(desk);
+        final bio = ref.read(biometricServiceProvider);
+        await bio.savePhoneNumber(employeeId);
+        if (await bio.canUse()) {
+          await bio.enable(pin, phone: employeeId);
+        }
         final pairing = PairingInfo(
           host: desk.ip,
           port: desk.port,
@@ -212,38 +268,43 @@ class _DiscoverPairingSheetBodyState
         shadow: AppShadows.elevatedFor(context),
         borderRadius: const BorderRadius.vertical(top: AppRadii.xl),
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Center(child: SheetHandle()),
-            const SizedBox(height: 16),
-            switch (_stage) {
-              _DiscoverStage.searching => const _SearchingBody(),
-              _DiscoverStage.none => _NoneFoundBody(
-                  onManualEntry: _useManualEntry,
-                  onRetry: _search,
-                  lastKnownDesk: _lastKnownDesk,
-                  onUseLastKnown: _useLastKnownDesk,
-                ),
-              _DiscoverStage.multiple =>
-                _PickerBody(found: _found, onPick: _pick),
-              _DiscoverStage.manual => _ManualEntryBody(
-                  hostCtrl: _hostCtrl,
-                  portCtrl: _portCtrl,
-                  error: _error,
-                  onConfirm: _confirmManualEntry,
-                ),
-              _DiscoverStage.form => _PinFormBody(
-                  desk: _selected!,
-                  employeeIdCtrl: _employeeIdCtrl,
-                  pinCtrl: _pinCtrl,
-                  error: _error,
-                  submitting: _submitting,
-                  onSubmit: _submitPin,
-                ),
-            },
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Center(child: SheetHandle()),
+              const SizedBox(height: 16),
+              switch (_stage) {
+                _DiscoverStage.searching => const _SearchingBody(),
+                _DiscoverStage.none => _NoneFoundBody(
+                    onManualEntry: _useManualEntry,
+                    onRetry: _search,
+                    lastKnownDesk: _lastKnownDesk,
+                    onUseLastKnown: _useLastKnownDesk,
+                  ),
+                _DiscoverStage.multiple =>
+                  _PickerBody(found: _found, onPick: _pick),
+                _DiscoverStage.manual => _ManualEntryBody(
+                    hostCtrl: _hostCtrl,
+                    portCtrl: _portCtrl,
+                    error: _error,
+                    onConfirm: _confirmManualEntry,
+                  ),
+                _DiscoverStage.form => _PinFormBody(
+                    desk: _selected!,
+                    identifierMode: _identifierMode,
+                    onIdentifierModeChanged: _switchIdentifierMode,
+                    identifierFocusNode: _identifierFocusNode,
+                    employeeIdCtrl: _employeeIdCtrl,
+                    pinCtrl: _pinCtrl,
+                    error: _error,
+                    submitting: _submitting,
+                    onSubmit: _submitPin,
+                  ),
+              },
+            ],
+          ),
         ),
       ),
     );
@@ -403,7 +464,7 @@ class _ManualEntryBody extends StatelessWidget {
         ),
         if (error != null) ...[
           const SizedBox(height: 12),
-          Text(error!, style: const TextStyle(color: AppColors.danger)),
+          Text(error!, style: TextStyle(color: AppPalette.dark.dangerText)),
         ],
         const SizedBox(height: 16),
         _SheetButton(label: 'Continue', emphasis: true, onTap: onConfirm),
@@ -414,6 +475,9 @@ class _ManualEntryBody extends StatelessWidget {
 
 class _PinFormBody extends StatelessWidget {
   final DiscoveredDesk desk;
+  final LoginIdentifierMode identifierMode;
+  final ValueChanged<LoginIdentifierMode> onIdentifierModeChanged;
+  final FocusNode identifierFocusNode;
   final TextEditingController employeeIdCtrl;
   final TextEditingController pinCtrl;
   final String? error;
@@ -421,6 +485,9 @@ class _PinFormBody extends StatelessWidget {
   final VoidCallback onSubmit;
   const _PinFormBody({
     required this.desk,
+    required this.identifierMode,
+    required this.onIdentifierModeChanged,
+    required this.identifierFocusNode,
     required this.employeeIdCtrl,
     required this.pinCtrl,
     required this.error,
@@ -437,25 +504,46 @@ class _PinFormBody extends StatelessWidget {
             style: AppTypography.caption
                 .copyWith(color: Colors.white.withValues(alpha: 0.55))),
         const SizedBox(height: 8),
-        const Text('Employee ID + PIN',
+        const Text('Direct Login',
             style: TextStyle(
                 color: Colors.white,
                 fontSize: 18,
                 fontWeight: FontWeight.w600)),
+        const SizedBox(height: 4),
+        Text(
+            'Login with your phone number or EMP ID and PIN. Fingerprint will be enabled automatically.',
+            style: AppTypography.caption
+                .copyWith(color: Colors.white.withValues(alpha: 0.65))),
+        const SizedBox(height: 14),
+        LoginIdentifierToggle(
+          mode: identifierMode,
+          onChanged: onIdentifierModeChanged,
+          darkSurface: true,
+        ),
         const SizedBox(height: 12),
         _SheetField(
-            controller: employeeIdCtrl, label: 'EMPLOYEE ID', hint: 'EMP001'),
+          fieldKey: const ValueKey<String>('discover-identifier-field'),
+          controller: employeeIdCtrl,
+          focusNode: identifierFocusNode,
+          label: identifierMode.fieldLabel,
+          hint: identifierMode.hintText,
+          keyboardType: identifierMode.keyboardType,
+          textCapitalization: identifierMode.textCapitalization,
+          autocorrect: false,
+          enableSuggestions: false,
+        ),
         const SizedBox(height: 12),
         _SheetField(
+          fieldKey: const ValueKey<String>('discover-pin-field'),
           controller: pinCtrl,
-          label: 'PIN',
+          label: '4-DIGIT PIN',
           hint: '••••',
           keyboardType: TextInputType.number,
           obscureText: true,
         ),
         if (error != null) ...[
           const SizedBox(height: 12),
-          Text(error!, style: const TextStyle(color: AppColors.danger)),
+          Text(error!, style: TextStyle(color: AppPalette.dark.dangerText)),
         ],
         const SizedBox(height: 16),
         SizedBox(
@@ -473,17 +561,27 @@ class _PinFormBody extends StatelessWidget {
 }
 
 class _SheetField extends StatelessWidget {
+  final Key? fieldKey;
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final String label;
   final String hint;
   final TextInputType? keyboardType;
+  final TextCapitalization textCapitalization;
   final bool obscureText;
+  final bool autocorrect;
+  final bool enableSuggestions;
   const _SheetField({
+    this.fieldKey,
     required this.controller,
+    this.focusNode,
     required this.label,
     required this.hint,
     this.keyboardType,
+    this.textCapitalization = TextCapitalization.none,
     this.obscureText = false,
+    this.autocorrect = true,
+    this.enableSuggestions = true,
   });
   @override
   Widget build(BuildContext context) {
@@ -501,12 +599,22 @@ class _SheetField extends StatelessWidget {
             border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
           ),
           child: TextField(
+            key: fieldKey,
             controller: controller,
+            focusNode: focusNode,
             keyboardType: keyboardType,
+            textCapitalization: textCapitalization,
             obscureText: obscureText,
+            autocorrect: autocorrect,
+            enableSuggestions: enableSuggestions,
             style: const TextStyle(color: Colors.white, fontSize: 15),
             decoration: InputDecoration(
+              filled: false,
               border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               hintText: hint,
               hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.3)),
             ),

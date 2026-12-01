@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../data/providers.dart';
@@ -90,10 +91,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       _navigate(next);
     });
 
-    return Material(
-      type: MaterialType.transparency,
-      child: ColoredBox(
-        color: AppColors.night,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppPalette.dark.systemUiOverlayStyle,
+      child: Material(
+        type: MaterialType.transparency,
+        child: ColoredBox(
+          color: AppColors.night,
         child: SizedBox.expand(
           child: AnimatedBuilder(
             animation: _animCtrl,
@@ -218,6 +221,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             },
           ),
         ),
+      ),
       ),
     );
   }

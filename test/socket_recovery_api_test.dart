@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:restro/services/socket_service.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 /// SocketService.nudgeEngine reaches into socket_io_client internals so that a
@@ -42,6 +43,40 @@ void main() {
     expect(socket.active, isFalse);
     expect(socket.recovered, isFalse);
     expect(socket.io.reconnecting, isFalse);
+    expect(socket.receiveBuffer, isEmpty);
+  });
+
+  test('drainBufferedControlEvents recovers force:disconnect from receiveBuffer',
+      () {
+    final socket = io.io(
+      'http://127.0.0.1:1/operator',
+      io.OptionBuilder()
+          .setTransports(<String>['websocket'])
+          .disableAutoConnect()
+          .build(),
+    );
+    addTearDown(socket.dispose);
+
+    final service = SocketService()..debugAttachSocket(socket);
+    final received = <dynamic>[];
+    service.on('force:disconnect', received.add);
+
+    socket.receiveBuffer.addAll(<dynamic>[
+      <dynamic>['table:updated', <String, dynamic>{'id': 'tbl-1'}],
+      <dynamic>[
+        'force:disconnect',
+        <String, dynamic>{'reason': 'token_revoked'},
+        'Q8jpsjo',
+      ],
+    ]);
+
+    expect(service.drainBufferedControlEvents(), isTrue);
+    expect(received, <dynamic>[
+      <String, dynamic>{'reason': 'token_revoked'},
+    ]);
+    // Unrelated buffered events stay intact; a second drain finds nothing.
+    expect(socket.receiveBuffer, hasLength(1));
+    expect(service.drainBufferedControlEvents(), isFalse);
   });
 
   test('the Manager reconnects on a closed engine unless skipReconnect is set',

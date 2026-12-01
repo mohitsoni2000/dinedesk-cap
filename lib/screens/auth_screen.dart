@@ -17,6 +17,7 @@ import '../theme/tokens.dart';
 import '../widgets/app_surface.dart';
 import '../widgets/dynamic_toast.dart';
 import '../widgets/help_sheet.dart';
+import '../widgets/login_identifier_toggle.dart';
 import '../widgets/page_content_clamp.dart';
 import '../widgets/pin_pad.dart';
 
@@ -49,12 +50,39 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
   /// desk being unreachable need not stop the shift (cold-start offline).
   bool _offlineEligible = false;
   bool _resumingOffline = false;
+  String? _savedPhone;
+  bool _bioEnabled = false;
+  bool _bioSupported = false;
+  StreamSubscription<SocketState>? _socketStateSub;
 
   @override
   void initState() {
     super.initState();
+    unawaited(_loadAuthMeta());
     WidgetsBinding.instance.addPostFrameCallback((_) => _tryBiometricUnlock());
     unawaited(_checkOfflineEligible());
+    _socketStateSub =
+        ref.read(socketServiceProvider).stateStream.listen((state) {
+      if ((state == SocketState.connected || state == SocketState.verified) &&
+          !_submitting &&
+          !_verified) {
+        unawaited(_tryBiometricUnlock());
+      }
+    });
+  }
+
+  Future<void> _loadAuthMeta() async {
+    final bio = ref.read(biometricServiceProvider);
+    final supported = await bio.canUse();
+    final enabled = await bio.isEnabled();
+    final phone = await bio.getPhoneNumber();
+    final offlineSession = await SessionService().getOfflineSession();
+    if (!mounted) return;
+    setState(() {
+      _bioSupported = supported;
+      _bioEnabled = enabled;
+      _savedPhone = phone ?? offlineSession?.employeeId ?? offlineSession?.name;
+    });
   }
 
   Future<void> _checkOfflineEligible() async {
@@ -84,6 +112,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
 
   @override
   void dispose() {
+    _socketStateSub?.cancel();
     _shakeCtrl.dispose();
     super.dispose();
   }
@@ -211,25 +240,56 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
     if (mounted) goHome(context, ref);
   }
 
-  Future<void> _tryBiometricUnlock() async {
+  Future<void> _tryBiometricUnlock({bool manual = false}) async {
+    if (_submitting || _verified) return;
     final bio = ref.read(biometricServiceProvider);
-    if (!await bio.isEnabled()) return;
-    await Future<void>.delayed(const Duration(milliseconds: 350));
-    if (!mounted) return;
-    final state = ref.read(socketServiceProvider).state;
-    if (state != SocketState.connected && state != SocketState.verified) {
+    if (!manual && !await bio.isEnabled()) return;
+    if (!await bio.canUse()) {
+      if (manual && mounted) {
+        DynamicToast.show(context,
+            message: 'Fingerprint / biometrics not available on this device',
+            kind: ToastKind.warning);
+      }
       return;
     }
-    final pin = await bio.unlock();
+
+    if (!manual) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      if (!mounted) return;
+    }
+
+    final state = ref.read(socketServiceProvider).state;
+    final pairing = await SessionService().getSavedPairing();
+    final isDemo = pairing?.token == 'demo-token';
+
+    if (!isDemo &&
+        state != SocketState.connected &&
+        state != SocketState.verified) {
+      if (manual && mounted) {
+        DynamicToast.show(context,
+            message: 'Waiting for desk connection…', kind: ToastKind.warning);
+      }
+      return;
+    }
+
+    final pin = await bio.unlock(reason: 'Unlock your shift');
     if (pin == null || pin.isEmpty || !mounted) return;
-    await _submitReal(pin);
+
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+
+    if (isDemo) {
+      unawaited(_submitDemo());
+    } else {
+      unawaited(_submitReal(pin));
+    }
   }
 
   Future<void> _maybeOfferBiometric(String pin) async {
     final bio = ref.read(biometricServiceProvider);
-    if (await bio.isEnabled() ||
-        await bio.wasPrompted() ||
-        !await bio.canUse()) {
+    if (await bio.isEnabled() || !await bio.canUse()) {
       return;
     }
     await bio.markPrompted();
@@ -237,9 +297,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
     final enable = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Faster sign-in?'),
+        title: const Text('Direct Fingerprint Login?'),
         content: const Text(
-            'Use Face ID / fingerprint to start your shift — no PIN typing. '
+            'Use fingerprint to sign in directly without asking PIN again and again. '
             'Your PIN stays encrypted on this phone only.'),
         actions: [
           TextButton(
@@ -247,18 +307,21 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
               child: const Text('Not now')),
           FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Enable')),
+              child: const Text('Enable Fingerprint')),
         ],
       ),
     );
-    if (enable == true) await bio.enable(pin);
+    if (enable == true) {
+      await bio.enable(pin, phone: _savedPhone);
+      if (mounted) setState(() => _bioEnabled = true);
+    }
   }
 
   void _cancelPairing() {
     showDialog<void>(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: context.palette.surface,
+        backgroundColor: context.palette.elevated,
         title: const Text('Cancel pairing?', style: AppTypography.title),
         content: const Text('You\'ll need to scan the QR again to reconnect.',
             style: AppTypography.bodyMd),
@@ -274,8 +337,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                   ref.read(connectionBootstrapProvider.notifier).signOut());
               context.go('/scan');
             },
-            child: const Text('Cancel pairing',
-                style: TextStyle(color: AppColors.danger)),
+            child: Text('Cancel pairing',
+                style: TextStyle(color: context.palette.dangerText)),
           ),
         ],
       ),
@@ -288,7 +351,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
     final restaurantName = restaurant?.name ?? 'Restaurant';
     final deviceLabel = restaurant?.adminDeviceLabel ?? 'Admin Desktop';
     final online = ref.watch(connectionProvider.select((c) => c.online));
-    final chipColor = online ? AppColors.success : AppColors.danger;
+    final chipColor =
+        online ? context.palette.successText : context.palette.dangerText;
 
     return ColoredBox(
       color: context.palette.paper,
@@ -380,6 +444,38 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                             ),
                           )),
                       const SizedBox(height: 18),
+                      if (_savedPhone != null && _savedPhone!.isNotEmpty) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: context.palette.terraSoft,
+                            borderRadius:
+                                const BorderRadius.all(AppRadii.pill),
+                            border: Border.all(
+                                color: context.palette.terraBorder),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                LoginIdentifierMode.infer(_savedPhone!).icon,
+                                size: 14,
+                                color: context.palette.onTerraSoft,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                _savedPhone!,
+                                style: AppTypography.caption.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: context.palette.onTerraSoft,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
                       Text(
                         'Welcome back',
                         style: TextStyle(
@@ -393,7 +489,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        'Enter your PIN to start the shift',
+                        _bioEnabled
+                            ? 'Scan fingerprint or enter PIN to start your shift'
+                            : 'Enter your PIN to start the shift',
                         style: AppTypography.caption.copyWith(
                           fontSize: 13,
                           color: context.palette.ink50,
@@ -455,7 +553,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                                 child: Text(
                                   _error!,
                                   style: AppTypography.caption.copyWith(
-                                    color: AppColors.danger,
+                                    color: context.palette.dangerText,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -469,7 +567,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                                       style: AppTypography.caption.copyWith(
                                         letterSpacing: 0.4,
                                         fontWeight: FontWeight.w600,
-                                        color: AppColors.success,
+                                        color: context.palette.successText,
                                       ),
                                     ),
                                   )
@@ -496,11 +594,42 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                                         ),
                                       ),
                       ),
-                      const SizedBox(height: 24),
+                      if (_bioSupported) ...[
+                        const SizedBox(height: 14),
+                        TextButton.icon(
+                          onPressed: _submitting
+                              ? null
+                              : () => _tryBiometricUnlock(manual: true),
+                          icon: Icon(Icons.fingerprint_rounded,
+                              size: 24, color: context.palette.onTerraSoft),
+                          label: Text(
+                            _bioEnabled
+                                ? 'Tap for fingerprint unlock'
+                                : 'Enable fingerprint unlock',
+                            style: AppTypography.caption.copyWith(
+                              color: context.palette.onTerraSoft,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 8),
+                            backgroundColor: context.palette.terraSoft,
+                            shape: const RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.all(AppRadii.pill),
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 18),
                       PinPad(
                         onKeyPress: _press,
                         onForgot: () => showForgotPinDialog(context),
                         onDelete: _delete,
+                        onBiometric: _bioSupported
+                            ? () => _tryBiometricUnlock(manual: true)
+                            : null,
                         enabled: !_submitting,
                       ),
                       if (_offlineEligible && !online) ...[
@@ -510,7 +639,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                           icon: const Icon(Icons.cloud_off_rounded, size: 16),
                           label: const Text('Continue offline'),
                           style: TextButton.styleFrom(
-                            foregroundColor: AppColors.terraDeep,
+                            foregroundColor: context.palette.terraText,
                             textStyle: AppTypography.bodyMd
                                 .copyWith(fontWeight: FontWeight.w600),
                           ),

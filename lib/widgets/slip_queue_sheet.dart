@@ -54,7 +54,7 @@ class _SlipQueueSheetState extends ConsumerState<_SlipQueueSheet> {
       final again = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
-          backgroundColor: dialog.palette.surface,
+          backgroundColor: dialog.palette.elevated,
           title: const Text('Print again?', style: AppTypography.title),
           content: const Text(
               'Some of these may already have printed. A second copy works '
@@ -134,7 +134,7 @@ class _SlipQueueSheetState extends ConsumerState<_SlipQueueSheet> {
                         subtitle: Text(slipJobLabel(job),
                             style: palette.caption.copyWith(
                                 color: job.isUnknown
-                                    ? AppColors.warn
+                                    ? palette.warnText
                                     : palette.ink50)),
                         trailing: IconButton(
                           tooltip: 'Remove',

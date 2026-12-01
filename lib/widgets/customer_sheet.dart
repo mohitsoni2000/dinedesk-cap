@@ -8,6 +8,7 @@ import '../data/providers.dart';
 import '../utils/ack_message.dart';
 import '../theme/tokens.dart';
 import 'app_card.dart';
+import 'app_input_box.dart';
 import 'app_surface.dart';
 import 'dynamic_toast.dart';
 import 'liquid_chrome.dart';
@@ -123,6 +124,10 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
     final socket = ref.read(socketServiceProvider);
     socket.emit('customer:search', {'query': query}, onAck: (response) {
       if (!mounted) return;
+      if (_showCreate || _isEditing) {
+        _searching = false;
+        return;
+      }
       // A failed search is not "no results": that would invite creating a
       // customer who already exists.
       if (response['kind'] == 'error') {
@@ -150,14 +155,17 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
   }
 
   void _toggleCreateForm() {
+    _debounce?.cancel();
     HapticFeedback.selectionClick();
     setState(() {
       _showCreate = !_showCreate;
+      _searching = false;
       _createError = null;
     });
   }
 
   void _handleBack() {
+    if (_creating) return;
     if (_isEditing) {
       Navigator.of(context).pop(null);
       return;
@@ -166,9 +174,23 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
   }
 
   void _submitCreate() {
+    if (_creating) return;
+
     final name = _name.text.trim();
     if (name.isEmpty) {
-      setState(() => _createError = 'Name is required');
+      setState(() {
+        _creating = false;
+        _createError = 'Name is required';
+      });
+      return;
+    }
+
+    final phoneDigits = _phone.text.replaceAll(RegExp(r'\D'), '');
+    if (_phone.text.trim().isEmpty || phoneDigits.length < 10) {
+      setState(() {
+        _creating = false;
+        _createError = 'A valid 10-digit mobile number is required';
+      });
       return;
     }
 
@@ -209,18 +231,42 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
       } else {
         Navigator.of(context).pop(Map<String, dynamic>.from(response));
       }
+    }).catchError((Object error) {
+      if (!mounted) return;
+      setState(() {
+        _creating = false;
+        _createError = error.toString();
+      });
     }));
   }
 
   void _submitEdit() {
+    if (_creating) return;
+
     final customerId = widget.editCustomer?['id']?.toString();
     final name = _name.text.trim();
     if (name.isEmpty) {
-      setState(() => _createError = 'Name is required');
+      setState(() {
+        _creating = false;
+        _createError = 'Name is required';
+      });
       return;
     }
     if (customerId == null || customerId.isEmpty) {
-      setState(() => _createError = 'Missing customer id');
+      setState(() {
+        _creating = false;
+        _createError = 'Missing customer id';
+      });
+      return;
+    }
+
+    final phoneText = _phone.text.trim();
+    final phoneDigits = phoneText.replaceAll(RegExp(r'\D'), '');
+    if (phoneText.isNotEmpty && phoneDigits.length < 10) {
+      setState(() {
+        _creating = false;
+        _createError = 'A valid 10-digit mobile number is required';
+      });
       return;
     }
 
@@ -262,6 +308,12 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
       } else {
         Navigator.of(context).pop(Map<String, dynamic>.from(response));
       }
+    }).catchError((Object error) {
+      if (!mounted) return;
+      setState(() {
+        _creating = false;
+        _createError = error.toString();
+      });
     }));
   }
 
@@ -292,21 +344,17 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
                     const Text('Search by name or phone',
                         style: AppTypography.caption),
                     const SizedBox(height: 12),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: context.palette.surface,
-                        borderRadius: const BorderRadius.all(AppRadii.sm),
-                        border: Border.all(
-                            color: context.palette.hairline, width: 1.5),
-                      ),
+                    AppInputBox(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 14, vertical: 4),
                       child: TextField(
                         controller: _search,
-                        cursorColor: AppColors.terra,
+                        cursorColor: context.palette.terraText,
                         textInputAction: TextInputAction.search,
                         decoration: InputDecoration(
                           border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
                           hintText: 'Name or phone number...',
                           icon: Icon(Icons.search,
                               color: context.palette.ink50, size: 20),
@@ -340,7 +388,7 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
                             label: _isEditing ? 'Cancel' : 'Back',
                             leadingIcon:
                                 _isEditing ? Icons.close : Icons.arrow_back,
-                            onPressed: _handleBack,
+                            onPressed: _creating ? null : _handleBack,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -451,7 +499,7 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
                   child: Text(
                     name.isNotEmpty ? name[0].toUpperCase() : '?',
                     style: AppTypography.title
-                        .copyWith(color: AppColors.terraDeep),
+                        .copyWith(color: context.palette.onTerraSoft),
                   ),
                 ),
               ),
@@ -480,7 +528,7 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
                     const SizedBox(height: 2),
                     Text('Credit: ${credit.toStringAsFixed(0)}',
                         style: AppTypography.caption
-                            .copyWith(color: AppColors.success)),
+                            .copyWith(color: context.palette.successText)),
                   ],
                 ],
               ),
@@ -572,7 +620,8 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
         if (_createError != null) ...[
           const SizedBox(height: 12),
           Text(_createError!,
-              style: AppTypography.caption.copyWith(color: AppColors.danger)),
+              style: AppTypography.caption
+                  .copyWith(color: context.palette.dangerText)),
         ],
         if (_creating) ...[
           const SizedBox(height: 16),
@@ -580,8 +629,7 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
             child: SizedBox(
               width: 24,
               height: 24,
-              child: CircularProgressIndicator(
-                  strokeWidth: 2, color: AppColors.terra500),
+              child: CircularProgressIndicator(strokeWidth: 2),
             ),
           ),
         ],
@@ -609,21 +657,18 @@ class _FormField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: context.palette.surface,
-        borderRadius: const BorderRadius.all(AppRadii.sm),
-        border: Border.all(color: context.palette.hairline, width: 1.5),
-      ),
+    return AppInputBox(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       child: TextField(
         controller: controller,
-        cursorColor: AppColors.terra,
+        cursorColor: context.palette.terraText,
         keyboardType: keyboardType,
         maxLines: maxLines,
         textCapitalization: textCapitalization,
         decoration: InputDecoration(
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
           hintText: label,
           icon: Icon(icon, color: context.palette.ink50, size: 20),
           isDense: true,

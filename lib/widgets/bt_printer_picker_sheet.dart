@@ -131,7 +131,7 @@ class _PickerSheetState extends ConsumerState<_PickerSheet> {
                 title: Text(printer.name, style: AppTypography.bodyMd),
                 subtitle: Text(printer.address, style: palette.caption),
                 trailing: printer == widget.current
-                    ? const Icon(Icons.check_circle, color: AppColors.success)
+                    ? Icon(Icons.check_circle, color: palette.successText)
                     : null,
                 onTap: () => Navigator.of(context).pop(printer),
               ),

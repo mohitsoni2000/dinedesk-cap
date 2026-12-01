@@ -1274,6 +1274,9 @@ class SyncService {
   Future<bool>? _resyncInFlight;
   bool _resyncInFlightIsFull = false;
 
+  @visibleForTesting
+  bool get debugResyncInFlightIsFull => _resyncInFlightIsFull;
+
   /// True when the last resync failed because the transport didn't answer (a
   /// timeout or a drop), as opposed to the desk answering "no". The bootstrap
   /// uses it to tell "weak link, try again" from "needs a PIN".
@@ -1344,7 +1347,10 @@ class SyncService {
     _resyncInFlightIsFull = !menuOnly;
     late final Future<bool> tracked;
     tracked = _doResync(sections: sections).whenComplete(() {
-      if (identical(_resyncInFlight, tracked)) _resyncInFlight = null;
+      if (identical(_resyncInFlight, tracked)) {
+        _resyncInFlight = null;
+        _resyncInFlightIsFull = false;
+      }
     });
     _resyncInFlight = tracked;
     return tracked;
@@ -1725,7 +1731,10 @@ class SyncService {
     final current = tables[idx];
 
     tables[idx] = current.copyWith(
-      state: current.state == TableState.free ? TableState.mine : current.state,
+      state: current.state == TableState.free ||
+              current.state == TableState.reserved
+          ? TableState.mine
+          : current.state,
       activeOrderId: order.id,
       activeBillCount: markBilled
           ? (current.activeBillCount > 0 ? current.activeBillCount : 1)

@@ -276,13 +276,13 @@ class _FiredCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: const BorderRadius.all(AppRadii.xl),
-        border: Border.all(color: AppColors.terra200, width: 1.5),
+        border: Border.all(color: palette.terraBorder, width: 1.5),
       ),
       child: Column(
         children: [
           Text(shown != null || tokensOn ? 'TOKEN' : 'SENT TO THE KITCHEN',
               style: AppTypography.micro
-                  .copyWith(letterSpacing: 3, color: AppColors.terraDeep)),
+                  .copyWith(letterSpacing: 3, color: palette.terraText)),
           const SizedBox(height: 8),
           if (shown == null && !tokensOn)
             Text(result.kotNumber ?? 'KOT sent',
@@ -327,32 +327,33 @@ class _QueuedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
       decoration: BoxDecoration(
-        color: AppColors.amber.withValues(alpha: 0.10),
+        color: palette.warnBg,
         borderRadius: const BorderRadius.all(AppRadii.xl),
         border: Border.all(
-            color: AppColors.amber.withValues(alpha: 0.5), width: 1.5),
+            color: palette.warnText.withValues(alpha: 0.5), width: 1.5),
       ),
       child: Column(
         children: [
           Text('QUEUED',
               style: AppTypography.micro
-                  .copyWith(letterSpacing: 3, color: AppColors.warn)),
+                  .copyWith(letterSpacing: 3, color: palette.warnText)),
           const SizedBox(height: 8),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
               result.localRef ?? '—',
               maxLines: 1,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTypography.inter,
                 fontSize: 96,
                 fontWeight: FontWeight.w800,
                 height: 1.0,
-                color: AppColors.warn,
-                fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+                color: palette.warnText,
+                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
               ),
             ),
           ),
@@ -379,27 +380,29 @@ class _UnconfirmedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
       decoration: BoxDecoration(
-        color: AppColors.danger.withValues(alpha: 0.06),
+        color: palette.dangerBg,
         borderRadius: const BorderRadius.all(AppRadii.xl),
         border: Border.all(
-            color: AppColors.danger.withValues(alpha: 0.35), width: 1.5),
+            color: palette.dangerText.withValues(alpha: 0.4), width: 1.5),
       ),
-      child: const Column(
+      child: Column(
         children: [
-          Icon(Icons.sync_problem_outlined, size: 48, color: AppColors.danger),
-          SizedBox(height: 8),
+          Icon(Icons.sync_problem_outlined,
+              size: 48, color: palette.dangerText),
+          const SizedBox(height: 8),
           Text('NOT CONFIRMED',
               style: TextStyle(
                   fontFamily: AppTypography.inter,
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 3,
-                  color: AppColors.danger)),
-          SizedBox(height: 10),
-          Text(kCheckoutNoAnswer,
+                  color: palette.dangerText)),
+          const SizedBox(height: 10),
+          const Text(kCheckoutNoAnswer,
               textAlign: TextAlign.center, style: AppTypography.bodyMd),
         ],
       ),

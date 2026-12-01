@@ -91,68 +91,68 @@ class ProfileScreen extends ConsumerWidget {
                                       borderRadius:
                                           const BorderRadius.all(AppRadii.pill),
                                     ),
-                                    child: Text(
-                                      '${opShift.toUpperCase()} SHIFT',
-                                      style: AppTypography.pill
-                                          .copyWith(color: AppColors.terraInk),
+                                      child: Text(
+                                        '${opShift.toUpperCase()} SHIFT',
+                                        style: AppTypography.pill.copyWith(
+                                            color: context.palette.onTerraSoft),
+                                      ),
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text("TODAY'S SHIFT",
+                          style:
+                              context.palette.micro.copyWith(letterSpacing: 1.4)),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                              child: _Kpi(
+                            value: '${stats.ordersToday}',
+                            label: 'Orders',
+                            tint: context.palette.terraText,
+                          )),
+                          const SizedBox(width: 8),
+                          Expanded(
+                              child: _Kpi(
+                            value: '${stats.tablesServed}',
+                            label: 'Tables',
+                            tint: context.palette.tableReservedText,
+                          )),
+                          const SizedBox(width: 8),
+                          Expanded(
+                              child: _Kpi(
+                            value: '${stats.itemsSold}',
+                            label: 'Items',
+                            tint: context.palette.successText,
+                          )),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text("TODAY'S SHIFT",
-                        style:
-                            context.palette.micro.copyWith(letterSpacing: 1.4)),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                            child: _Kpi(
-                          value: '${stats.ordersToday}',
-                          label: 'Orders',
-                          tint: AppColors.terra,
-                        )),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            child: _Kpi(
-                          value: '${stats.tablesServed}',
-                          label: 'Tables',
-                          tint: AppColors.violet,
-                        )),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            child: _Kpi(
-                          value: '${stats.itemsSold}',
-                          label: 'Items',
-                          tint: AppColors.success,
-                        )),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Text('PAIRED WITH',
-                        style:
-                            context.palette.micro.copyWith(letterSpacing: 1.4)),
-                    const SizedBox(height: 8),
-                    AppCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 8,
-                                height: 8,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: conn.online
-                                      ? AppColors.success
-                                      : AppColors.warn,
+                      const SizedBox(height: 16),
+                      Text('PAIRED WITH',
+                          style:
+                              context.palette.micro.copyWith(letterSpacing: 1.4)),
+                      const SizedBox(height: 8),
+                      AppCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: conn.online
+                                        ? context.palette.successText
+                                        : context.palette.warnText,
+                                  ),
                                 ),
-                              ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(restaurantName,

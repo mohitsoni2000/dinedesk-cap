@@ -24,6 +24,8 @@ import '../utils/ack_message.dart';
 import '../utils/request_id.dart';
 import '../widgets/app_card.dart';
 import '../widgets/cart_row.dart';
+import '../widgets/item_detail_sheet.dart';
+import '../widgets/note_tag_chips.dart';
 import '../widgets/quick_action_tile.dart';
 import '../widgets/dynamic_toast.dart';
 import '../widgets/liquid_chrome.dart';
@@ -684,6 +686,8 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
       );
       unawaited(runningFlow.then((result) {
         if (!completer.isCompleted) completer.complete(result.isSuccess);
+      }, onError: (Object _) {
+        if (!completer.isCompleted) completer.complete(false);
       }));
 
       // A bill or a payment runs past the KOT's 15s; the overlay must not
@@ -876,7 +880,7 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
     return showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: ctx.palette.surface,
+        backgroundColor: ctx.palette.elevated,
         shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.all(AppRadii.lg)),
         title: const Text('Payment Mode', style: AppTypography.title),
@@ -901,46 +905,40 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
     );
   }
 
-  void _editCartLineNote(BuildContext context, CartLine line, int index) {
-    final controller = TextEditingController(text: line.itemNote);
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: ctx.palette.surface,
-        title: const Text('Item Note', style: AppTypography.title),
-        content: TextField(
-          controller: controller,
-          maxLines: 2,
-          autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'Allergies, prep notes…',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              final newNote = controller.text.trim();
-              ref.read(cartProvider.notifier).setNoteAt(index, newNote);
-              Navigator.of(ctx).pop();
-            },
-            child:
-                const Text('Save', style: TextStyle(color: AppColors.terra500)),
-          ),
-        ],
-      ),
-    ).then((_) => controller.dispose());
+  Future<void> _editCartLineNote(CartLine line, int index) async {
+    final cart = ref.read(cartProvider);
+    final totalUnits = cart.fold<int>(0, (sum, l) => sum + l.qty);
+    final result = await showNoteEditorDialog(
+      context,
+      title: 'Note · ${line.item.name}',
+      hintText: 'Allergies, prep notes…',
+      tags: kItemNoteTags,
+      initialNote: line.itemNote,
+      secondaryToggleLabel: cart.length > 1
+          ? 'Also apply to all $totalUnits items in cart'
+          : null,
+    );
+    if (result == null || !mounted) return;
+    ref.read(cartProvider.notifier).setNoteAt(index, result.note);
+    if (result.secondaryChecked && result.note.isNotEmpty) {
+      ref.read(cartProvider.notifier).applyNoteToAll(result.note);
+      DynamicToast.show(
+        context,
+        message: 'Note applied to all items in cart',
+        kind: ToastKind.success,
+        duration: const Duration(seconds: 2),
+      );
+    }
   }
+
+  Future<void> _showAllItemsNoteDialog() =>
+      showApplyNoteToAllCartItemsDialog(context, ref);
 
   void _showCartLineMenu(BuildContext context, CartLine line, int index) {
     ref.read(feedbackServiceProvider).fire(const FeedbackMedium());
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: context.palette.surface,
+      backgroundColor: context.palette.elevated,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: AppRadii.lg),
       ),
@@ -992,7 +990,7 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
                     label: 'Edit Note',
                     onTap: () {
                       Navigator.of(context).pop();
-                      _editCartLineNote(context, line, index);
+                      _editCartLineNote(line, index);
                     },
                   ),
                 ),
@@ -1045,6 +1043,9 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
     final cart = ref.watch(cartProvider);
     ref.listen<List<CartLine>>(cartProvider, (previous, next) {
       _scheduleTotalsPreview(next);
+      if (_kotSentOrderId != null && previous != next) {
+        _kotSentOrderId = null;
+      }
     });
     final total = cart.map((l) => l.lineTotal).sumMoney();
     final serverTotal = (_serverTotals?['totalAmount'] as num?)?.toDouble();
@@ -1118,12 +1119,16 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
                       ),
                       decoration: BoxDecoration(
                         color: _orderType == _OrderType.dineIn
-                            ? context.palette.ink
+                            ? context.palette.selectedPill
                             : context.palette.surface,
                         borderRadius: const BorderRadius.horizontal(
                           left: AppRadii.sm,
                         ),
-                        border: Border.all(color: context.palette.hairline),
+                        border: Border.all(
+                          color: _orderType == _OrderType.dineIn
+                              ? context.palette.selectedPill
+                              : context.palette.hairline,
+                        ),
                       ),
                       alignment: Alignment.center,
                       child: Row(
@@ -1133,7 +1138,7 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
                             Icons.restaurant,
                             size: 16,
                             color: _orderType == _OrderType.dineIn
-                                ? Colors.white
+                                ? context.palette.onSelectedPill
                                 : context.palette.ink70,
                           ),
                           const SizedBox(width: 6),
@@ -1141,7 +1146,7 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
                             'Dine-in',
                             style: AppTypography.caption.copyWith(
                               color: _orderType == _OrderType.dineIn
-                                  ? Colors.white
+                                  ? context.palette.onSelectedPill
                                   : context.palette.ink,
                               fontWeight: FontWeight.w600,
                             ),
@@ -1165,12 +1170,16 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
                       ),
                       decoration: BoxDecoration(
                         color: _orderType == _OrderType.takeaway
-                            ? context.palette.ink
+                            ? context.palette.selectedPill
                             : context.palette.surface,
                         borderRadius: const BorderRadius.horizontal(
                           right: AppRadii.sm,
                         ),
-                        border: Border.all(color: context.palette.hairline),
+                        border: Border.all(
+                          color: _orderType == _OrderType.takeaway
+                              ? context.palette.selectedPill
+                              : context.palette.hairline,
+                        ),
                       ),
                       alignment: Alignment.center,
                       child: Row(
@@ -1180,7 +1189,7 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
                             Icons.takeout_dining,
                             size: 16,
                             color: _orderType == _OrderType.takeaway
-                                ? Colors.white
+                                ? context.palette.onSelectedPill
                                 : context.palette.ink70,
                           ),
                           const SizedBox(width: 6),
@@ -1188,7 +1197,7 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
                             'Takeaway',
                             style: AppTypography.caption.copyWith(
                               color: _orderType == _OrderType.takeaway
-                                  ? Colors.white
+                                  ? context.palette.onSelectedPill
                                   : context.palette.ink,
                               fontWeight: FontWeight.w600,
                             ),
@@ -1358,24 +1367,24 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
                       },
                       child: Container(
                         width: double.infinity,
-                        color: AppColors.warn,
+                        color: context.palette.warnBg,
                         padding: const EdgeInsets.symmetric(
                           vertical: 10,
                           horizontal: 16,
                         ),
-                        child: const Row(
+                        child: Row(
                           children: [
                             Icon(
                               Icons.warning_amber_rounded,
-                              color: Colors.white,
+                              color: context.palette.warnText,
                               size: 16,
                             ),
-                            SizedBox(width: 8),
+                            const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 'Sync failed — tap to retry',
                                 style: TextStyle(
-                                  color: Colors.white,
+                                  color: context.palette.warnText,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -1417,7 +1426,7 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
                                           ? Icons.person
                                           : Icons.person_add_outlined,
                                       color: _customer != null
-                                          ? AppColors.terra600
+                                          ? context.palette.terraText
                                           : context.palette.ink70,
                                       size: 20,
                                     ),
@@ -1489,6 +1498,31 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
                               ),
                             ],
                             const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'ITEMS',
+                                    style: AppTypography.micro.copyWith(
+                                      letterSpacing: 1.4,
+                                    ),
+                                  ),
+                                ),
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    foregroundColor: context.palette.terraText,
+                                  ),
+                                  onPressed: _showAllItemsNoteDialog,
+                                  icon: const Icon(Icons.edit_note, size: 16),
+                                  label: const Text('Note all items'),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
                             AppCard(
                               padding: EdgeInsets.zero,
                               child: Column(
@@ -1536,6 +1570,12 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
                                         );
                                       },
                                       child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () => ItemDetailSheet.show(
+                                          context,
+                                          cart[i].item,
+                                          editing: cart[i],
+                                        ),
                                         onLongPress: () => _showCartLineMenu(
                                           context,
                                           cart[i],
@@ -1588,19 +1628,64 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
                             ),
                             if (flags.orderNotes) ...[
                               const SizedBox(height: 12),
-                              Text(
-                                'ORDER NOTES',
-                                style: AppTypography.micro.copyWith(
-                                  letterSpacing: 1.4,
-                                ),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'ORDER NOTES',
+                                      style: AppTypography.micro.copyWith(
+                                        letterSpacing: 1.4,
+                                      ),
+                                    ),
+                                  ),
+                                  ValueListenableBuilder<TextEditingValue>(
+                                    valueListenable: _notes,
+                                    builder: (_, val, __) {
+                                      final note = val.text.trim();
+                                      if (note.isEmpty || cart.isEmpty) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return TextButton.icon(
+                                        style: TextButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                          minimumSize: Size.zero,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                          foregroundColor:
+                                              context.palette.terraText,
+                                        ),
+                                        onPressed: () {
+                                          ref
+                                              .read(cartProvider.notifier)
+                                              .applyNoteToAll(note);
+                                          DynamicToast.show(
+                                            context,
+                                            message:
+                                                'Note applied to all items',
+                                            kind: ToastKind.success,
+                                            duration:
+                                                const Duration(seconds: 2),
+                                          );
+                                        },
+                                        icon: const Icon(Icons.done_all,
+                                            size: 15),
+                                        label:
+                                            const Text('Apply to all items'),
+                                      );
+                                    },
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 8),
+                              const SizedBox(height: 4),
                               AppCard(
                                 child: TextField(
                                   controller: _notes,
                                   maxLines: 2,
+                                  cursorColor: context.palette.terraText,
                                   decoration: const InputDecoration(
                                     border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
                                     hintText: 'Allergies, urgency, etc.',
                                     isDense: true,
                                   ),
@@ -1780,10 +1865,10 @@ class _KotRow extends StatelessWidget {
             width: 32,
             height: 32,
             decoration: BoxDecoration(
-              color: AppColors.terra500.withValues(alpha: 0.10),
+              color: context.palette.terraSoft,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(icon, size: 16, color: AppColors.terra600),
+            child: Icon(icon, size: 16, color: context.palette.onTerraSoft),
           ),
           const SizedBox(width: 12),
           Expanded(

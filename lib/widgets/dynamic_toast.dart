@@ -171,12 +171,12 @@ class _DynamicIslandToastState extends State<_DynamicIslandToastView>
   }
 
   _ToastVisuals get _visuals => switch (widget.kind) {
-        ToastKind.success =>
-          const _ToastVisuals(Icons.check_circle_rounded, AppColors.success),
+        ToastKind.success => _ToastVisuals(
+            Icons.check_circle_rounded, AppPalette.dark.successText),
         ToastKind.error =>
-          const _ToastVisuals(Icons.error_rounded, AppColors.danger),
+          _ToastVisuals(Icons.error_rounded, AppPalette.dark.dangerText),
         ToastKind.warning =>
-          const _ToastVisuals(Icons.warning_rounded, AppColors.warn),
+          _ToastVisuals(Icons.warning_rounded, AppPalette.dark.warnText),
         ToastKind.info => const _ToastVisuals(
             Icons.circle_notifications_rounded, AppColors.terra400),
       };

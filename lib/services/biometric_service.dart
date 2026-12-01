@@ -11,6 +11,7 @@ class BiometricService {
   static const _kEnabled = 'bio_enabled_v1';
   static const _kPin = 'bio_pin_v1';
   static const _kPrompted = 'bio_prompted_v1';
+  static const _kPhone = 'bio_phone_v1';
   static const _tag = '[Biometric]';
 
   final _auth = LocalAuthentication();
@@ -34,9 +35,21 @@ class BiometricService {
 
   Future<void> markPrompted() => _store.write(key: _kPrompted, value: '1');
 
-  Future<void> enable(String pin) async {
+  Future<void> resetPrompted() => _store.delete(key: _kPrompted);
+
+  Future<String?> getStoredPin() => _store.read(key: _kPin);
+
+  Future<String?> getPhoneNumber() => _store.read(key: _kPhone);
+
+  Future<void> savePhoneNumber(String phone) =>
+      _store.write(key: _kPhone, value: phone);
+
+  Future<void> enable(String pin, {String? phone}) async {
     await _store.write(key: _kPin, value: pin);
     await _store.write(key: _kEnabled, value: '1');
+    if (phone != null && phone.isNotEmpty) {
+      await _store.write(key: _kPhone, value: phone);
+    }
     logD(_tag, 'enabled');
   }
 
@@ -50,14 +63,15 @@ class BiometricService {
     await _store.delete(key: _kPin);
     await _store.delete(key: _kEnabled);
     await _store.delete(key: _kPrompted);
+    await _store.delete(key: _kPhone);
     logD(_tag, 'credentials forgotten');
   }
 
-  Future<String?> unlock() async {
+  Future<String?> unlock({String reason = 'Unlock your shift'}) async {
     if (!await isEnabled() || !await canUse()) return null;
     try {
       final ok = await _auth.authenticate(
-        localizedReason: 'Unlock your shift',
+        localizedReason: reason,
         options: const AuthenticationOptions(
           biometricOnly: true,
           stickyAuth: true,

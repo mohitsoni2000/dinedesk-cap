@@ -88,7 +88,7 @@ Future<bool> _makeRoom(
   final choice = await showDialog<_SaleInProgress>(
     context: context,
     builder: (dialog) => AlertDialog(
-      backgroundColor: dialog.palette.surface,
+      backgroundColor: dialog.palette.elevated,
       title: const Text('Sale in progress', style: AppTypography.title),
       content: Text(
           'There ${units == 1 ? 'is 1 ticket' : 'are $units tickets'} on '
@@ -101,8 +101,8 @@ Future<bool> _makeRoom(
         ),
         TextButton(
           onPressed: () => Navigator.of(dialog).pop(_SaleInProgress.replace),
-          child:
-              const Text('Replace', style: TextStyle(color: AppColors.danger)),
+          child: Text('Replace',
+              style: TextStyle(color: dialog.palette.dangerText)),
         ),
         TextButton(
           onPressed: () =>

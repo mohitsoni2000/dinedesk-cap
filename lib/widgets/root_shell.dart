@@ -223,7 +223,7 @@ class _SideNavRail extends StatelessWidget {
                         item: items[i],
                         size: 22,
                         color: i == currentIndex
-                            ? AppColors.terraDeep
+                            ? palette.terraText
                             : palette.ink50,
                       ),
                       const SizedBox(height: 4),
@@ -232,7 +232,7 @@ class _SideNavRail extends StatelessWidget {
                         style: AppTypography.pill.copyWith(
                           fontSize: 8.5,
                           color: i == currentIndex
-                              ? AppColors.terraDeep
+                              ? palette.terraText
                               : palette.ink50,
                         ),
                       ),

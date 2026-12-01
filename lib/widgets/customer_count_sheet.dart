@@ -60,11 +60,14 @@ class _CustomerCountSheetState extends State<_CustomerCountSheet> {
                     color: context.palette.tableFreeBg,
                     borderRadius: const BorderRadius.all(AppRadii.xs),
                     border: Border.all(
-                        color: AppColors.success.withValues(alpha: 0.32)),
+                        color: context.palette.successText
+                            .withValues(alpha: 0.35)),
                   ),
                   child: Text(widget.table.id,
-                      style: AppTypography.caption
-                          .copyWith(fontWeight: FontWeight.w700)),
+                      style: AppTypography.caption.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: context.palette.tableFreeText,
+                      )),
                 ),
                 const SizedBox(width: 10),
                 const Text('How many guests?', style: AppTypography.sheetTitle),
@@ -89,7 +92,9 @@ class _CustomerCountSheetState extends State<_CustomerCountSheet> {
                     textAlign: TextAlign.center,
                     style: AppTypography.displayLg.copyWith(
                       fontSize: 56,
-                      color: overSeated ? AppColors.warn : context.palette.ink,
+                      color: overSeated
+                          ? context.palette.warnText
+                          : context.palette.ink,
                     ),
                   ),
                 ),
@@ -105,7 +110,8 @@ class _CustomerCountSheetState extends State<_CustomerCountSheet> {
               Center(
                 child: Text(
                   'Over capacity — confirm with manager',
-                  style: AppTypography.caption.copyWith(color: AppColors.warn),
+                  style: AppTypography.caption
+                      .copyWith(color: context.palette.warnText),
                 ),
               ),
             const SizedBox(height: 16),
@@ -195,12 +201,14 @@ class _Chip extends StatelessWidget {
           color: selected ? context.palette.terraSoft : palette.surface,
           borderRadius: const BorderRadius.all(AppRadii.pill),
           border: Border.all(
-              color: selected ? AppColors.terra : context.palette.hairline,
+              color: selected
+                  ? context.palette.terraBorder
+                  : context.palette.hairline,
               width: selected ? 1.5 : 1),
         ),
         child: Text(label,
             style: AppTypography.bodyMd.copyWith(
-              color: selected ? AppColors.terraDeep : palette.ink,
+              color: selected ? palette.onTerraSoft : palette.ink,
               fontWeight: FontWeight.w600,
             )),
       ),

@@ -71,8 +71,9 @@ class _TicketIssueResultScreenState
         padding: const EdgeInsets.all(16),
         children: [
           AppCard(
-            background: AppColors.danger.withValues(alpha: 0.08),
-            border: Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
+            background: palette.dangerBg,
+            border:
+                Border.all(color: palette.dangerText.withValues(alpha: 0.35)),
             child: const Text(kIssueUnreadable, style: AppTypography.bodyMd),
           ),
         ],
@@ -89,8 +90,8 @@ class _TicketIssueResultScreenState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(children: [
-                  const Icon(Icons.check_circle_rounded,
-                      color: AppColors.success, size: 22),
+                  Icon(Icons.check_circle_rounded,
+                      color: palette.successText, size: 22),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -228,11 +229,12 @@ class _SlipState extends ConsumerWidget {
     final job = ref.watch(slipJobsProvider
         .select((jobs) => jobs.where((j) => j.ticketId == ticketId).firstOrNull));
     if (job == null) return const SizedBox.shrink();
+    final palette = context.palette;
     final (String label, Color color) = job.isPrintingNow
-        ? ('Printing…', context.palette.ink50)
+        ? ('Printing…', palette.ink50)
         : job.state == SlipJobState.printed
-            ? ('Slip printed', AppColors.success)
-            : (slipJobLabel(job), AppColors.warn);
+            ? ('Slip printed', palette.successText)
+            : (slipJobLabel(job), palette.warnText);
     return Padding(
       padding: const EdgeInsets.only(top: 2),
       child: Text(label,

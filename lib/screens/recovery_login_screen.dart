@@ -6,12 +6,15 @@ import 'package:go_router/go_router.dart';
 
 import '../data/providers.dart';
 import '../motion/motion.dart';
+import '../services/biometric_service.dart';
 import '../services/discovery_service.dart';
 import '../services/log.dart';
 import '../services/session_service.dart';
 import '../services/socket_service.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_surface.dart';
+import '../widgets/discover_pairing_sheet.dart';
+import '../widgets/login_identifier_toggle.dart';
 import '../widgets/page_content_clamp.dart';
 import '../widgets/pin_pad.dart';
 
@@ -27,9 +30,13 @@ class RecoveryLoginScreen extends ConsumerStatefulWidget {
 class _RecoveryLoginScreenState extends ConsumerState<RecoveryLoginScreen>
     with SingleTickerProviderStateMixin {
   final _employeeIdCtrl = TextEditingController();
+  final _identifierFocusNode = FocusNode();
+  final _identifierDrafts = LoginIdentifierDrafts();
+  LoginIdentifierMode _identifierMode = LoginIdentifierMode.phone;
   final List<String> _pin = [];
   String? _error;
   bool _submitting = false;
+  bool _offerFreshPair = false;
 
   late final AnimationController _shakeCtrl = AnimationController(
     vsync: this,
@@ -43,9 +50,59 @@ class _RecoveryLoginScreenState extends ConsumerState<RecoveryLoginScreen>
     TweenSequenceItem(tween: Tween(begin: 8.0, end: 0.0), weight: 1),
   ]).animate(CurvedAnimation(parent: _shakeCtrl, curve: Curves.easeInOut));
 
+  bool _bioSupported = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initDefaults();
+  }
+
+  Future<void> _initDefaults() async {
+    final bio = ref.read(biometricServiceProvider);
+    final supported = await bio.canUse();
+    final savedPhone = await bio.getPhoneNumber();
+    if (!mounted) return;
+    setState(() {
+      _bioSupported = supported;
+      if (savedPhone != null &&
+          savedPhone.isNotEmpty &&
+          _employeeIdCtrl.text.isEmpty) {
+        _identifierMode = _identifierDrafts.seed(savedPhone, _employeeIdCtrl);
+      }
+    });
+  }
+
+  void _switchIdentifierMode(LoginIdentifierMode next) {
+    final switched = _identifierDrafts.switchMode(
+      current: _identifierMode,
+      next: next,
+      controller: _employeeIdCtrl,
+      focusNode: _identifierFocusNode,
+      isMounted: () => mounted,
+    );
+    if (switched == _identifierMode && _error == null) return;
+    setState(() {
+      _identifierMode = switched;
+      _error = null;
+    });
+  }
+
+  Future<void> _tryBio() async {
+    final bio = ref.read(biometricServiceProvider);
+    final pin = await bio.unlock(reason: 'Authenticate to recover session');
+    if (pin == null || pin.isEmpty || !mounted) return;
+    setState(() {
+      _pin.clear();
+      _pin.addAll(pin.split(''));
+    });
+    unawaited(_submit());
+  }
+
   @override
   void dispose() {
     _employeeIdCtrl.dispose();
+    _identifierFocusNode.dispose();
     _shakeCtrl.dispose();
     super.dispose();
   }
@@ -69,7 +126,7 @@ class _RecoveryLoginScreenState extends ConsumerState<RecoveryLoginScreen>
   Future<void> _submit() async {
     final employeeId = _employeeIdCtrl.text.trim();
     if (employeeId.isEmpty) {
-      setState(() => _error = 'Enter your employee ID');
+      setState(() => _error = _identifierMode.emptyError);
       return;
     }
     if (_pin.length < 4) {
@@ -89,7 +146,8 @@ class _RecoveryLoginScreenState extends ConsumerState<RecoveryLoginScreen>
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _error = 'This device has no saved pairing to recover';
+        _offerFreshPair = true;
+        _error = 'Saved pairing is incomplete — tap "Re-pair with Desk" below.';
       });
       return;
     }
@@ -118,6 +176,11 @@ class _RecoveryLoginScreenState extends ConsumerState<RecoveryLoginScreen>
         }
         await SessionService()
             .saveRecoveredCredentials(token: token, deviceSecret: deviceSecret);
+        final bio = ref.read(biometricServiceProvider);
+        await bio.savePhoneNumber(employeeId);
+        if (await bio.canUse()) {
+          await bio.enable(_pin.join(), phone: employeeId);
+        }
         if (!mounted) return;
         // ConnectionBootstrap only reads storage at boot; without this it
         // would keep dialling with the token (and address) recovery just
@@ -134,11 +197,12 @@ class _RecoveryLoginScreenState extends ConsumerState<RecoveryLoginScreen>
               ),
             );
         context.go('/connecting');
-      case RecoveryFailed(:final message):
+      case RecoveryFailed(:final code, :final message):
         logD(_tag, '✗ Recovery failed: $message');
         ref.read(feedbackServiceProvider).fire(const FeedbackError());
         setState(() {
           _submitting = false;
+          _offerFreshPair = code == null || code == 'RECOVERY_FAILED';
           _error = message;
           _pin.clear();
         });
@@ -190,24 +254,40 @@ class _RecoveryLoginScreenState extends ConsumerState<RecoveryLoginScreen>
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        'Employee ID + PIN, on this same phone',
+                        'Phone Number or EMP ID + PIN, on this same phone',
                         style: AppTypography.caption.copyWith(
                           fontSize: 13,
                           color: context.palette.ink50,
                         ),
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 20),
+                      LoginIdentifierToggle(
+                        mode: _identifierMode,
+                        onChanged: _switchIdentifierMode,
+                      ),
+                      const SizedBox(height: 12),
                       AppSurface(
                         borderRadius: const BorderRadius.all(AppRadii.md),
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 4),
                         child: TextField(
+                          key: const ValueKey<String>('recovery-identifier-field'),
                           controller: _employeeIdCtrl,
+                          focusNode: _identifierFocusNode,
                           enabled: !_submitting,
+                          keyboardType: _identifierMode.keyboardType,
+                          textCapitalization:
+                              _identifierMode.textCapitalization,
+                          autocorrect: false,
+                          enableSuggestions: false,
                           textInputAction: TextInputAction.done,
                           style: AppTypography.bodyMd,
                           decoration: InputDecoration(
+                            filled: false,
                             border: InputBorder.none,
-                            hintText: 'Employee ID',
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            hintText: _identifierMode.hintText,
                             hintStyle: AppTypography.bodyMd
                                 .copyWith(color: context.palette.ink30),
                           ),
@@ -255,7 +335,7 @@ class _RecoveryLoginScreenState extends ConsumerState<RecoveryLoginScreen>
                           child: Text(
                             _error!,
                             style: AppTypography.caption.copyWith(
-                              color: AppColors.danger,
+                              color: context.palette.dangerText,
                               fontWeight: FontWeight.w600,
                             ),
                             textAlign: TextAlign.center,
@@ -275,6 +355,7 @@ class _RecoveryLoginScreenState extends ConsumerState<RecoveryLoginScreen>
                         onKeyPress: _press,
                         onForgot: () => showForgotPinDialog(context),
                         onDelete: _delete,
+                        onBiometric: _bioSupported ? _tryBio : null,
                         enabled: !_submitting,
                       ),
                       const SizedBox(height: 20),
@@ -284,6 +365,32 @@ class _RecoveryLoginScreenState extends ConsumerState<RecoveryLoginScreen>
                           onPressed: _submitting ? null : _submit,
                           child: Text(_submitting ? 'Checking…' : 'Log in'),
                         ),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: _offerFreshPair
+                            ? OutlinedButton.icon(
+                                onPressed: _submitting
+                                    ? null
+                                    : () => unawaited(
+                                        DiscoverPairingSheet.show(context)),
+                                icon:
+                                    const Icon(Icons.refresh_rounded, size: 18),
+                                label: const Text(
+                                    'Re-pair with Desk (Phone / EMP ID)'),
+                              )
+                            : TextButton(
+                                onPressed: _submitting
+                                    ? null
+                                    : () => unawaited(
+                                        DiscoverPairingSheet.show(context)),
+                                child: Text(
+                                  'Having trouble? Re-pair with Desk',
+                                  style: AppTypography.caption.copyWith(
+                                      color: context.palette.ink70),
+                                ),
+                              ),
                       ),
                     ],
                   ),

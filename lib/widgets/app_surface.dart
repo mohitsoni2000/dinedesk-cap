@@ -25,13 +25,19 @@ class AppSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isSheetShell = borderRadius.bottomLeft == Radius.zero &&
+        borderRadius.bottomRight == Radius.zero &&
+        (borderRadius.topLeft != Radius.zero ||
+            borderRadius.topRight != Radius.zero);
+    final resolvedTint = tint ??
+        (isSheetShell ? context.palette.elevated : context.palette.surface);
     final box = Container(
       decoration: BoxDecoration(
         borderRadius: borderRadius,
         boxShadow: shadow ?? AppShadows.cardFor(context),
       ),
       child: Material(
-        color: tint ?? context.palette.surface,
+        color: resolvedTint,
         borderRadius: borderRadius,
         clipBehavior: Clip.antiAlias,
         child: Container(

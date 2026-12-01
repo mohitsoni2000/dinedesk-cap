@@ -58,6 +58,7 @@ screen_*.png
 android/key.properties
 *.jks
 *.keystore
+*.aab
 
 # UI redesign reference (design artifact, not app code)
 /restro-operator-ui-v2.html

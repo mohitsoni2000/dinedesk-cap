@@ -63,12 +63,12 @@ class GateScreen extends ConsumerWidget {
                 if (pending != null) ...[
                   AppCard(
                     onTap: () => context.push('/gate/issue'),
-                    background: AppColors.amber.withValues(alpha: 0.10),
+                    background: palette.warnBg,
                     border: Border.all(
-                        color: AppColors.amber.withValues(alpha: 0.4)),
+                        color: palette.warnText.withValues(alpha: 0.4)),
                     child: Row(children: [
-                      const Icon(Icons.sync_problem_outlined,
-                          color: AppColors.warn, size: 20),
+                      Icon(Icons.sync_problem_outlined,
+                          color: palette.warnText, size: 20),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -88,8 +88,8 @@ class GateScreen extends ConsumerWidget {
                     key: const ValueKey<String>('gate-unprinted'),
                     onTap: () => SlipQueueSheet.show(context),
                     child: Row(children: [
-                      const Icon(Icons.receipt_long_outlined,
-                          color: AppColors.warn, size: 20),
+                      Icon(Icons.receipt_long_outlined,
+                          color: palette.warnText, size: 20),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -197,7 +197,7 @@ class _GateTile extends StatelessWidget {
         children: [
           Icon(icon,
               size: primary ? 30 : 22,
-              color: primary ? AppColors.terraDeep : palette.ink70),
+              color: primary ? palette.onTerraSoft : palette.ink70),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -205,7 +205,10 @@ class _GateTile extends StatelessWidget {
               children: [
                 Text(title,
                     style: (primary ? AppTypography.title : AppTypography.bodyMd)
-                        .copyWith(fontWeight: FontWeight.w700)),
+                        .copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: primary ? palette.onTerraSoft : palette.ink,
+                    )),
                 const SizedBox(height: 2),
                 Text(detail,
                     maxLines: 1,
@@ -236,18 +239,18 @@ class _PrinterChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: ready
-              ? AppColors.success.withValues(alpha: 0.12)
-              : palette.ink05,
+          color: ready ? palette.successBg : palette.ink05,
           borderRadius: const BorderRadius.all(AppRadii.pill),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(ready ? Icons.print_outlined : Icons.print_disabled_outlined,
-              size: 16, color: ready ? AppColors.success : palette.ink50),
+              size: 16, color: ready ? palette.successText : palette.ink50),
           const SizedBox(width: 6),
           Text(ready ? 'Printer ready' : 'No printer',
-              style: AppTypography.caption
-                  .copyWith(fontWeight: FontWeight.w600)),
+              style: AppTypography.caption.copyWith(
+                color: ready ? palette.successText : palette.ink70,
+                fontWeight: FontWeight.w600,
+              )),
         ]),
       ),
     );

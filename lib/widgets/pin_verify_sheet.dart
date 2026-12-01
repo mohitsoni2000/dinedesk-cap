@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/providers.dart';
+import '../services/biometric_service.dart';
 import '../theme/tokens.dart';
 import 'app_surface.dart';
 import 'pin_pad.dart';
@@ -34,6 +35,31 @@ class _PinVerifySheetState extends ConsumerState<_PinVerifySheet> {
   final List<String> _pin = [];
   String? _error;
   bool _submitting = false;
+  bool _bioAvailable = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkBio();
+  }
+
+  Future<void> _checkBio() async {
+    final bio = ref.read(biometricServiceProvider);
+    final available = await bio.canUse() && await bio.isEnabled();
+    if (!mounted) return;
+    setState(() => _bioAvailable = available);
+    if (available) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _tryBiometric());
+    }
+  }
+
+  Future<void> _tryBiometric() async {
+    if (_submitting) return;
+    final bio = ref.read(biometricServiceProvider);
+    final pin = await bio.unlock(reason: 'Verify to $_actionLabel');
+    if (pin == null || pin.isEmpty || !mounted) return;
+    _submitPin(pin);
+  }
 
   static const _actionLabels = {
     'kot': 'Send KOT',
@@ -77,13 +103,16 @@ class _PinVerifySheetState extends ConsumerState<_PinVerifySheet> {
 
   void _verify() {
     if (_pin.length < 4) return;
+    _submitPin(_pin.join());
+  }
+
+  void _submitPin(String pin) {
     setState(() {
       _submitting = true;
       _error = null;
     });
     HapticFeedback.mediumImpact();
 
-    final pin = _pin.join();
     // A pure re-auth check — the bundled sync in the reply is not applied
     // here (the 'resync' caller re-requests it once this pops true). Routed
     // through verifyPin anyway rather than a bare emit: it carries the cached
@@ -128,8 +157,8 @@ class _PinVerifySheetState extends ConsumerState<_PinVerifySheet> {
                 color: context.palette.terraSoft,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.lock_outline,
-                  color: AppColors.terraDeep, size: 24),
+              child: Icon(Icons.lock_outline,
+                  color: context.palette.onTerraSoft, size: 24),
             ),
             const SizedBox(height: 12),
             const Text('Verify PIN', style: AppTypography.sheetTitle),
@@ -166,14 +195,35 @@ class _PinVerifySheetState extends ConsumerState<_PinVerifySheet> {
             if (_error != null) ...[
               const SizedBox(height: 10),
               Text(_error!,
-                  style:
-                      AppTypography.caption.copyWith(color: AppColors.danger)),
+                  style: AppTypography.caption
+                      .copyWith(color: context.palette.dangerText)),
             ],
-            const SizedBox(height: 16),
+            if (_bioAvailable) ...[
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: _submitting ? null : _tryBiometric,
+                icon: Icon(Icons.fingerprint_rounded,
+                    size: 18, color: context.palette.terraText),
+                label: Text(
+                  'Use Fingerprint',
+                  style: AppTypography.caption.copyWith(
+                    color: context.palette.terraText,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
             PinPad(
               onKeyPress: _press,
               onForgot: () => showForgotPinDialog(context),
               onDelete: _delete,
+              onBiometric: _bioAvailable ? _tryBiometric : null,
               enabled: !_submitting,
               rowVerticalPadding: 5,
               keyVerticalPadding: 16,

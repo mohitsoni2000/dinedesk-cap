@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../data/providers.dart';
 import '../motion/motion.dart';
+import '../services/biometric_service.dart';
 import '../theme/tokens.dart';
 import '../utils/ack_message.dart';
 import '../widgets/app_surface.dart';
@@ -123,12 +124,18 @@ class _ChangePinScreenState extends ConsumerState<ChangePinScreen> {
   }
 
   void _showSuccessAndExit() {
+    unawaited(() async {
+      final bio = ref.read(biometricServiceProvider);
+      if (await bio.isEnabled()) {
+        await bio.enable(_newPin);
+      }
+    }());
     showModalBottomSheet<void>(
       context: context,
       isDismissible: false,
       enableDrag: false,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.32),
+      barrierColor: context.palette.scrim,
       builder: (_) => AppSurface(
         borderRadius: const BorderRadius.vertical(top: AppRadii.xl),
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
@@ -139,11 +146,11 @@ class _ChangePinScreenState extends ConsumerState<ChangePinScreen> {
             width: 56,
             height: 56,
             decoration: BoxDecoration(
-              color: AppColors.success.withValues(alpha: 0.14),
+              color: context.palette.successBg,
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.check_rounded,
-                color: AppColors.success, size: 32),
+            child: Icon(Icons.check_rounded,
+                color: context.palette.successText, size: 32),
           ),
           const SizedBox(height: 12),
           const Text('PIN updated', style: AppTypography.sheetTitle),
@@ -221,8 +228,8 @@ class _ChangePinScreenState extends ConsumerState<ChangePinScreen> {
                             ] else if (_error != null) ...[
                               const SizedBox(height: 12),
                               Text(_error!,
-                                  style: AppTypography.caption
-                                      .copyWith(color: AppColors.danger)),
+                                  style: AppTypography.caption.copyWith(
+                                      color: context.palette.dangerText)),
                             ],
                           ],
                         ),

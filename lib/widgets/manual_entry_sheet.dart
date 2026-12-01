@@ -175,7 +175,7 @@ class _ManualEntrySheetBodyState extends ConsumerState<_ManualEntrySheetBody> {
                         Text(
                           _error!,
                           style: AppTypography.caption.copyWith(
-                            color: AppColors.danger,
+                            color: AppPalette.dark.dangerText,
                           ),
                         ),
                       ],
@@ -268,7 +268,10 @@ class _ManualField extends StatelessWidget {
             textCapitalization: textCapitalization,
             style: const TextStyle(color: Colors.white, fontSize: 15),
             decoration: InputDecoration(
+              filled: false,
               border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
               counterText: '',
               hintText: hint,
               hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.3)),

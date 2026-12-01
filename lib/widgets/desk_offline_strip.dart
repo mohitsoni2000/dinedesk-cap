@@ -13,17 +13,18 @@ class DeskOfflineStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.amber.withValues(alpha: 0.16),
+        color: palette.warnBg,
         borderRadius: const BorderRadius.all(AppRadii.sm),
-        border: Border.all(color: AppColors.amber.withValues(alpha: 0.45)),
+        border: Border.all(color: palette.warnText.withValues(alpha: 0.45)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.cloud_off_outlined, color: AppColors.warn, size: 18),
+          Icon(Icons.cloud_off_outlined, color: palette.warnText, size: 18),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

@@ -29,9 +29,9 @@ void showKotPrintFailedAlert({
     context: context,
     barrierDismissible: false,
     builder: (dialogContext) => AlertDialog(
-      backgroundColor: dialogContext.palette.surface,
-      icon: const Icon(Icons.print_disabled_rounded,
-          color: AppColors.danger, size: 32),
+      backgroundColor: dialogContext.palette.elevated,
+      icon: Icon(Icons.print_disabled_rounded,
+          color: dialogContext.palette.dangerText, size: 32),
       title: const Text('KOT did not print', style: AppTypography.title),
       content: Text(
         kotNumber != null
@@ -76,7 +76,7 @@ void showUpdateAvailableDialog({required VoidCallback onUpdateNow}) {
     context: context,
     barrierDismissible: true,
     builder: (dialogContext) => AlertDialog(
-      backgroundColor: dialogContext.palette.surface,
+      backgroundColor: dialogContext.palette.elevated,
       icon: const Icon(Icons.system_update_rounded,
           color: AppColors.terra, size: 32),
       title: const Text('Update Available', style: AppTypography.title),

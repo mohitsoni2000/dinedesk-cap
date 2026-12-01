@@ -215,8 +215,8 @@ class _RejectedRow extends ConsumerWidget {
               ),
               const SizedBox(height: 2),
               Text(rejected.reason,
-                  style:
-                      AppTypography.caption.copyWith(color: AppColors.danger)),
+                  style: AppTypography.caption
+                      .copyWith(color: palette.dangerText)),
             ],
           ),
         ),

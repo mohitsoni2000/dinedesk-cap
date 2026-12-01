@@ -65,12 +65,12 @@ class CounterScreen extends ConsumerWidget {
                 if (pending != null) ...[
                   AppCard(
                     onTap: () => context.push('/counter/order/checkout'),
-                    background: AppColors.amber.withValues(alpha: 0.10),
+                    background: palette.warnBg,
                     border: Border.all(
-                        color: AppColors.amber.withValues(alpha: 0.4)),
+                        color: palette.warnText.withValues(alpha: 0.4)),
                     child: Row(children: [
-                      const Icon(Icons.sync_problem_outlined,
-                          color: AppColors.warn, size: 20),
+                      Icon(Icons.sync_problem_outlined,
+                          color: palette.warnText, size: 20),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(

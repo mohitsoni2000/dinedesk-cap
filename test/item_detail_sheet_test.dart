@@ -191,4 +191,92 @@ void main() {
     expect(cart().map((l) => l.weight).toList(),
         containsAll(<double>[0.5, 0.3]));
   });
+
+  testWidgets('from the menu, Edit existing switches to update all 5 items',
+      (tester) async {
+    for (var i = 0; i < 5; i++) {
+      container.read(cartProvider.notifier).addSimple(burger);
+    }
+    await openSheet(tester, burger);
+
+    expect(find.text('5× already in cart'), findsOneWidget);
+    await tester.tap(find.text('🌶️ Less Spicy'));
+    await tester.pump();
+    await tester.tap(find.text('Edit existing'));
+    await tester.pump();
+
+    expect(find.text('Update Item'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
+
+    await tester.tap(find.text('Update Item'));
+    await tester.pumpAndSettle();
+
+    expect(cart().length, 1);
+    expect(cart().single.qty, 5);
+    expect(cart().single.itemNote, '🌶️ Less Spicy');
+  });
+
+  testWidgets('multiple lines of one item can receive a note across all units',
+      (tester) async {
+    container.read(cartProvider.notifier).addCustom(
+          item: pizza,
+          qty: 3,
+          mods: const <String>['Small'],
+          modsExtra: Money.zero,
+          itemNote: '',
+          variationId: 'v_small',
+          variationName: 'Small',
+        );
+    container.read(cartProvider.notifier).addCustom(
+          item: pizza,
+          qty: 2,
+          mods: const <String>['Large'],
+          modsExtra: const Money.rupees(100),
+          itemNote: '',
+          variationId: 'v_large',
+          variationName: 'Large',
+        );
+    await openSheet(tester, pizza);
+
+    expect(find.text('5× in cart (2 lines)'), findsOneWidget);
+    await tester.tap(find.text('Jain (No Onion/Garlic)'));
+    await tester.pump();
+    await tester.tap(find.text('Note all 5×'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 3));
+
+    expect(cart().length, 2);
+    expect(cart().every((l) => l.itemNote == 'Jain (No Onion/Garlic)'), isTrue);
+    expect(cart().fold<int>(0, (s, l) => s + l.qty), 5);
+  });
+
+  testWidgets('can apply a note across 5 different cart items at once',
+      (tester) async {
+    for (var i = 1; i <= 5; i++) {
+      container.read(cartProvider.notifier).addSimple(
+            MenuItem(
+              id: 'itm_$i',
+              name: 'Item $i',
+              section: 'Main',
+              kitchenSection: 'curry',
+              price: const Money.rupees(100),
+              isVeg: true,
+            ),
+          );
+    }
+    await openSheet(tester, burger, editing: cart().first);
+
+    await tester.ensureVisible(find.text('Serve First'));
+    await tester.tap(find.text('Serve First'));
+    await tester.pump();
+    await tester
+        .ensureVisible(find.text('Save & apply note to all 5 cart items'));
+    await tester
+        .tap(find.text('Save & apply note to all 5 cart items'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 3));
+
+    expect(cart().length, 5);
+    expect(cart().every((l) => l.itemNote == 'Serve First'), isTrue);
+  });
 }

@@ -225,9 +225,10 @@ class _KotShiftSheetState extends ConsumerState<KotShiftSheet> {
             ),
           ),
           if (!onItems && _pickedTableServerId != null)
-            const LiquidPill(
-              tint: AppColors.success,
-              child: Text('Selected'),
+            LiquidPill(
+              tint: context.palette.successBg,
+              child: Text('Selected',
+                  style: TextStyle(color: context.palette.successText)),
             ),
         ],
       ),
@@ -288,14 +289,14 @@ class _KotShiftSheetState extends ConsumerState<KotShiftSheet> {
                       '${round.kotNumber} · ${round.itemCount} '
                       '${round.itemCount == 1 ? 'item' : 'items'}',
                       style: AppTypography.bodyMd.copyWith(
-                        color: open ? AppColors.terraDeep : palette.ink,
+                        color: open ? palette.onTerraSoft : palette.ink,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
                   Text(formatRupeesCompact(round.total),
                       style: AppTypography.caption.copyWith(
-                          color: open ? AppColors.terraInk : palette.ink70)),
+                          color: open ? palette.onTerraSoft : palette.ink70)),
                 ],
               ),
             ),
@@ -380,7 +381,8 @@ class _KotShiftSheetState extends ConsumerState<KotShiftSheet> {
         final t = candidates[i];
         final on = _pickedTableServerId == t.serverId;
         final isFree = t.state == TableState.free;
-        final accent = isFree ? AppColors.success : AppColors.warn;
+        final accent = isFree ? palette.successText : palette.warnText;
+        final accentBg = isFree ? palette.successBg : palette.warnBg;
 
         return GestureDetector(
           onTap: () {
@@ -403,7 +405,7 @@ class _KotShiftSheetState extends ConsumerState<KotShiftSheet> {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.12),
+                    color: accentBg,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(
@@ -422,7 +424,7 @@ class _KotShiftSheetState extends ConsumerState<KotShiftSheet> {
                         children: [
                           Text(t.id,
                               style: AppTypography.bodyMd.copyWith(
-                                color: on ? AppColors.terraDeep : palette.ink,
+                                color: on ? palette.onTerraSoft : palette.ink,
                                 fontWeight: FontWeight.w600,
                               )),
                           if (!isFree) ...[
@@ -431,12 +433,12 @@ class _KotShiftSheetState extends ConsumerState<KotShiftSheet> {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
-                                color: AppColors.warn.withValues(alpha: 0.14),
+                                color: palette.warnBg,
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text('HAS ORDER',
                                   style: AppTypography.micro.copyWith(
-                                      color: AppColors.warn,
+                                      color: palette.warnText,
                                       letterSpacing: 0.6)),
                             ),
                           ],
@@ -447,7 +449,7 @@ class _KotShiftSheetState extends ConsumerState<KotShiftSheet> {
                               ? '${t.seats} seats · ${t.floor}'
                               : '${t.seats} seats · ${t.floor} · items will be added to its order',
                           style: AppTypography.caption.copyWith(
-                            color: on ? AppColors.terraInk : palette.ink70,
+                            color: on ? palette.onTerraSoft : palette.ink70,
                           )),
                     ],
                   ),

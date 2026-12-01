@@ -27,7 +27,7 @@ class _OrderSuccessScreenState extends ConsumerState<OrderSuccessScreen> {
   Timer? _autoNav;
   String? _tableDisplayName;
 
-  static const int _autoNavSeconds = 45;
+  static const int _autoNavSeconds = 4;
   int _countdown = _autoNavSeconds;
 
   /// Back to the tab the order began from (Tables), never blindly home: on a
@@ -91,11 +91,17 @@ class _OrderSuccessScreenState extends ConsumerState<OrderSuccessScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return DragToDismiss.gesture(
-      onDismiss: () {
-        if (mounted) _back();
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        _autoNav?.cancel();
+        _back();
       },
-      child: ColoredBox(
+      child: DragToDismiss.gesture(
+        onDismiss: () {
+          if (mounted) _back();
+        },
+        child: ColoredBox(
         color: context.palette.paper,
         child: Scaffold(
           backgroundColor: Colors.transparent,
@@ -142,16 +148,17 @@ class _OrderSuccessScreenState extends ConsumerState<OrderSuccessScreen> {
                               color: context.palette.surface,
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                  color: AppColors.terra200, width: 1.5),
+                                  color: context.palette.terraBorder,
+                                  width: 1.5),
                             ),
                             child: Column(children: [
-                              const Text('TOKEN',
+                              Text('TOKEN',
                                   style: TextStyle(
                                     fontFamily: AppTypography.inter,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
                                     letterSpacing: 2.5,
-                                    color: AppColors.terraDeep,
+                                    color: context.palette.terraText,
                                   )),
                               const SizedBox(height: 4),
                               TokenNumber(label: token.label, fontSize: 72),
@@ -163,22 +170,22 @@ class _OrderSuccessScreenState extends ConsumerState<OrderSuccessScreen> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 32, vertical: 16),
                           decoration: BoxDecoration(
-                            color: AppColors.gold
-                                .withValues(alpha: AppAlphas.badgeLight),
+                            color: context.palette.warnBg,
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
-                                color: AppColors.gold.withValues(alpha: 0.30),
+                                color: context.palette.warnText
+                                    .withValues(alpha: 0.35),
                                 width: 1.5),
                           ),
                           child: Column(
                             children: [
-                              const Text('KOT NUMBER',
+                              Text('KOT NUMBER',
                                   style: TextStyle(
                                     fontFamily: AppTypography.inter,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
                                     letterSpacing: 2.5,
-                                    color: AppColors.gold,
+                                    color: context.palette.warnText,
                                   )),
                               const SizedBox(height: 8),
                               KineticKotNumber(
@@ -205,7 +212,7 @@ class _OrderSuccessScreenState extends ConsumerState<OrderSuccessScreen> {
                         Text('Printing on admin desktop',
                             style: AppTypography.micro.copyWith(
                               letterSpacing: 1.4,
-                              color: AppColors.success,
+                              color: context.palette.successText,
                             )),
                       ]),
                     ),
@@ -232,9 +239,10 @@ class _OrderSuccessScreenState extends ConsumerState<OrderSuccessScreen> {
                                   _back();
                                 },
                                 style: OutlinedButton.styleFrom(
-                                  foregroundColor: AppColors.gold,
-                                  side: const BorderSide(
-                                      color: AppColors.gold, width: 1.5),
+                                  foregroundColor: context.palette.warnText,
+                                  side: BorderSide(
+                                      color: context.palette.warnText,
+                                      width: 1.5),
                                   padding:
                                       const EdgeInsets.symmetric(vertical: 14),
                                   shape: RoundedRectangleBorder(
@@ -270,6 +278,7 @@ class _OrderSuccessScreenState extends ConsumerState<OrderSuccessScreen> {
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 }

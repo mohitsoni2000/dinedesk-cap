@@ -181,7 +181,7 @@ class _ParkedSheetState extends ConsumerState<ParkedSheet> {
     final agreed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        backgroundColor: dialog.palette.surface,
+        backgroundColor: dialog.palette.elevated,
         title: const Text('Needs attention', style: AppTypography.title),
         content: SingleChildScrollView(
           child: NeedsAttentionSummary(resolved: resolved),
@@ -207,7 +207,7 @@ class _ParkedSheetState extends ConsumerState<ParkedSheet> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        backgroundColor: dialog.palette.surface,
+        backgroundColor: dialog.palette.elevated,
         title: Text('Discard ${draft.label}?', style: AppTypography.title),
         content: const Text('This cannot be undone.'),
         actions: [
@@ -216,7 +216,8 @@ class _ParkedSheetState extends ConsumerState<ParkedSheet> {
             child: const Text('Keep'),
           ),
           TextButton(
-            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            style: TextButton.styleFrom(
+                foregroundColor: dialog.palette.dangerText),
             onPressed: () => Navigator.of(dialog).pop(true),
             child: const Text('Discard'),
           ),
@@ -296,8 +297,8 @@ class _ParkedSheetState extends ConsumerState<ParkedSheet> {
                             'to resume.'
                         : 'The ticket types have not loaded yet — reconnect to '
                             'the desk to resume.',
-                    style:
-                        AppTypography.caption.copyWith(color: AppColors.warn),
+                    style: AppTypography.caption
+                        .copyWith(color: context.palette.warnText),
                   ),
                 ),
               Expanded(
@@ -387,7 +388,7 @@ class _ParkedCard extends StatelessWidget {
                   draft.label,
                   style: AppTypography.caption.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: AppColors.terraDeep,
+                    color: context.palette.onTerraSoft,
                   ),
                 ),
               ),
@@ -464,14 +465,14 @@ class NeedsAttentionSummary extends StatelessWidget {
           _Section(
             title: 'No longer available',
             icon: Icons.remove_circle_outline,
-            color: AppColors.danger,
+            color: context.palette.dangerText,
             lines: <String>[for (final d in resolved.dropped) d.message],
           ),
         if (resolved.repriced.isNotEmpty)
           _Section(
             title: 'Price changed',
             icon: Icons.price_change_outlined,
-            color: AppColors.warn,
+            color: context.palette.warnText,
             lines: <String>[for (final r in resolved.repriced) r.message],
           ),
       ],

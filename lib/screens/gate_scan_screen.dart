@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -114,7 +115,7 @@ class _GateScanScreenState extends ConsumerState<GateScanScreen> {
     final drop = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        backgroundColor: dialog.palette.surface,
+        backgroundColor: dialog.palette.elevated,
         title: const Text('Drop this check-in?', style: AppTypography.title),
         content: const Text(
             'The desk did not answer, so this guest may or may not be checked '
@@ -127,8 +128,8 @@ class _GateScanScreenState extends ConsumerState<GateScanScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(true),
-            child: const Text('Drop it',
-                style: TextStyle(color: AppColors.danger)),
+            child: Text('Drop it',
+                style: TextStyle(color: dialog.palette.dangerText)),
           ),
         ],
       ),
@@ -196,8 +197,10 @@ class _GateScanScreenState extends ConsumerState<GateScanScreen> {
                 ? 'Wait for the desk to answer this check-in'
                 : 'Retry or drop the unanswered check-in first');
       },
-      child: Scaffold(
-        backgroundColor: AppColors.ink,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: AppPalette.dark.systemUiOverlayStyle,
+        child: Scaffold(
+          backgroundColor: AppColors.ink,
         body: Stack(
           children: [
             if (_cameraFailed)
@@ -320,6 +323,7 @@ class _GateScanScreenState extends ConsumerState<GateScanScreen> {
               ),
           ],
         ),
+      ),
       ),
     );
   }

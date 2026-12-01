@@ -156,14 +156,16 @@ class _TableLinkSheetState extends ConsumerState<TableLinkSheet> {
                     ),
                   ),
                   if (isLinked)
-                    const LiquidPill(
-                      tint: AppColors.info,
-                      child: Text('Linked'),
+                    LiquidPill(
+                      tint: context.palette.infoBg,
+                      child: Text('Linked',
+                          style: TextStyle(color: context.palette.infoText)),
                     )
                   else if (_pickedServerId != null)
-                    const LiquidPill(
-                      tint: AppColors.success,
-                      child: Text('Selected'),
+                    LiquidPill(
+                      tint: context.palette.successBg,
+                      child: Text('Selected',
+                          style: TextStyle(color: context.palette.successText)),
                     ),
                 ],
               ),
@@ -176,7 +178,8 @@ class _TableLinkSheetState extends ConsumerState<TableLinkSheet> {
                     AppSpacing.lg, 12, AppSpacing.lg, 0),
                 child: Row(
                   children: [
-                    const Icon(Icons.link, size: 14, color: AppColors.info),
+                    Icon(Icons.link,
+                        size: 14, color: context.palette.infoText),
                     const SizedBox(width: 6),
                     Text('Currently linked',
                         style: AppTypography.caption
@@ -193,10 +196,11 @@ class _TableLinkSheetState extends ConsumerState<TableLinkSheet> {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 16, vertical: 12),
                     decoration: BoxDecoration(
-                      color: AppColors.info.withValues(alpha: 0.08),
+                      color: context.palette.infoBg,
                       borderRadius: const BorderRadius.all(AppRadii.md),
                       border: Border.all(
-                          color: AppColors.info.withValues(alpha: 0.24)),
+                          color: context.palette.infoText
+                              .withValues(alpha: 0.28)),
                     ),
                     child: Row(
                       children: [
@@ -204,11 +208,12 @@ class _TableLinkSheetState extends ConsumerState<TableLinkSheet> {
                           width: 32,
                           height: 32,
                           decoration: BoxDecoration(
-                            color: AppColors.info.withValues(alpha: 0.12),
+                            color: context.palette.infoText
+                                .withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          child: const Icon(Icons.table_restaurant_outlined,
-                              size: 16, color: AppColors.info),
+                          child: Icon(Icons.table_restaurant_outlined,
+                              size: 16, color: context.palette.infoText),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -289,7 +294,7 @@ class _TableLinkSheetState extends ConsumerState<TableLinkSheet> {
                                       decoration: BoxDecoration(
                                         color: (on
                                                 ? AppColors.terra
-                                                : AppColors.info)
+                                                : palette.infoText)
                                             .withValues(alpha: 0.12),
                                         borderRadius: BorderRadius.circular(10),
                                       ),
@@ -297,8 +302,8 @@ class _TableLinkSheetState extends ConsumerState<TableLinkSheet> {
                                           Icons.table_restaurant_outlined,
                                           size: 18,
                                           color: on
-                                              ? AppColors.terraDeep
-                                              : AppColors.info),
+                                              ? palette.onTerraSoft
+                                              : palette.infoText),
                                     ),
                                     const SizedBox(width: 12),
                                     Expanded(
@@ -310,7 +315,7 @@ class _TableLinkSheetState extends ConsumerState<TableLinkSheet> {
                                               style:
                                                   AppTypography.bodyMd.copyWith(
                                                 color: on
-                                                    ? AppColors.terraDeep
+                                                    ? palette.onTerraSoft
                                                     : palette.ink,
                                                 fontWeight: FontWeight.w600,
                                               )),
@@ -318,7 +323,7 @@ class _TableLinkSheetState extends ConsumerState<TableLinkSheet> {
                                               style: AppTypography.caption
                                                   .copyWith(
                                                 color: on
-                                                    ? AppColors.terraInk
+                                                    ? palette.onTerraSoft
                                                     : palette.ink70,
                                               )),
                                         ],

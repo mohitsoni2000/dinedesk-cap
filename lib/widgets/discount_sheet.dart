@@ -10,6 +10,7 @@ import '../data/currency.dart';
 import '../theme/tokens.dart';
 import '../utils/ack_message.dart';
 import '../utils/socket_helpers.dart';
+import 'app_input_box.dart';
 import 'app_surface.dart';
 import 'dynamic_toast.dart';
 import 'liquid_chrome.dart';
@@ -270,23 +271,18 @@ class _DiscountSheetState extends ConsumerState<_DiscountSheet> {
               Text('VALUE',
                   style: AppTypography.micro.copyWith(letterSpacing: 1.2)),
               const SizedBox(height: 8),
-              Container(
-                decoration: BoxDecoration(
-                  color: context.palette.surface,
-                  borderRadius: const BorderRadius.all(AppRadii.sm),
-                  border:
-                      Border.all(color: context.palette.hairline, width: 1.5),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+              AppInputBox(
                 child: TextField(
                   controller: _valueController,
-                  cursorColor: AppColors.terra,
+                  cursorColor: context.palette.terraText,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   style: AppTypography.headline,
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
                     hintText: _customType == _DiscountType.percent
                         ? 'e.g. 10'
                         : 'e.g. 100',
@@ -309,7 +305,7 @@ class _DiscountSheetState extends ConsumerState<_DiscountSheet> {
                 Text(
                   'Discount: ${formatRupeesCompact(_customDiscountAmount)}',
                   style: AppTypography.caption.copyWith(
-                    color: AppColors.success,
+                    color: context.palette.successText,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -320,8 +316,8 @@ class _DiscountSheetState extends ConsumerState<_DiscountSheet> {
                 const SizedBox(height: 4),
                 Text(
                   'Percentage cannot exceed 100%',
-                  style:
-                      AppTypography.caption.copyWith(color: AppColors.danger),
+                  style: AppTypography.caption
+                      .copyWith(color: context.palette.dangerText),
                 ),
               ],
               if (_customType == _DiscountType.flat &&
@@ -331,28 +327,23 @@ class _DiscountSheetState extends ConsumerState<_DiscountSheet> {
                 const SizedBox(height: 4),
                 Text(
                   'Amount exceeds order total',
-                  style:
-                      AppTypography.caption.copyWith(color: AppColors.danger),
+                  style: AppTypography.caption
+                      .copyWith(color: context.palette.dangerText),
                 ),
               ],
               const SizedBox(height: 12),
               Text('LABEL (OPTIONAL)',
                   style: AppTypography.micro.copyWith(letterSpacing: 1.2)),
               const SizedBox(height: 8),
-              Container(
-                decoration: BoxDecoration(
-                  color: context.palette.surface,
-                  borderRadius: const BorderRadius.all(AppRadii.sm),
-                  border:
-                      Border.all(color: context.palette.hairline, width: 1.5),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+              AppInputBox(
                 child: TextField(
                   controller: _labelController,
-                  cursorColor: AppColors.terra,
+                  cursorColor: context.palette.terraText,
                   style: AppTypography.bodyMd,
                   decoration: const InputDecoration(
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
                     hintText: 'e.g. Birthday special, VIP guest',
                     hintStyle: AppTypography.caption,
                     isDense: true,
@@ -433,13 +424,13 @@ class _TabChip extends StatelessWidget {
           children: [
             Icon(icon,
                 size: 16,
-                color: selected ? AppColors.terraDeep : palette.ink70),
+                color: selected ? palette.onTerraSoft : palette.ink70),
             const SizedBox(width: 6),
             Flexible(
               child: Text(
                 label,
                 style: AppTypography.bodyMd.copyWith(
-                  color: selected ? AppColors.terraDeep : palette.ink,
+                  color: selected ? palette.onTerraSoft : palette.ink,
                   fontWeight: FontWeight.w600,
                 ),
                 overflow: TextOverflow.ellipsis,
@@ -475,7 +466,9 @@ class _PresetChip extends StatelessWidget {
           color: selected ? context.palette.terraSoft : context.palette.surface,
           borderRadius: const BorderRadius.all(AppRadii.sm),
           border: Border.all(
-            color: selected ? AppColors.terra : context.palette.hairline,
+            color: selected
+                ? context.palette.terraBorder
+                : context.palette.hairline,
             width: selected ? 1.5 : 1.0,
           ),
         ),
@@ -486,12 +479,16 @@ class _PresetChip extends StatelessWidget {
             Text(name,
                 style: AppTypography.bodyMd.copyWith(
                   fontWeight: FontWeight.w600,
-                  color: selected ? AppColors.terraDeep : context.palette.ink,
+                  color: selected
+                      ? context.palette.onTerraSoft
+                      : context.palette.ink,
                 )),
             const SizedBox(height: 2),
             Text(value,
                 style: AppTypography.caption.copyWith(
-                  color: selected ? AppColors.terraInk : context.palette.ink70,
+                  color: selected
+                      ? context.palette.onTerraSoft
+                      : context.palette.ink70,
                 )),
           ],
         ),

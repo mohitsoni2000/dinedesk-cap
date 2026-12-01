@@ -195,7 +195,9 @@ class _RestroAppState extends ConsumerState<RestroApp>
         themeMode: ref.watch(themeModeProvider),
         scrollBehavior: const AppScrollBehavior(),
         routerConfig: ref.watch(routerProvider),
-        builder: (context, child) =>
-            PerfScope(child: child ?? const SizedBox()),
+        builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: AppPalette.of(context).systemUiOverlayStyle,
+          child: PerfScope(child: child ?? const SizedBox()),
+        ),
       );
 }

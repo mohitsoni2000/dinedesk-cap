@@ -42,6 +42,10 @@ bool isNothingToSend(Map<String, dynamic> ack) {
 /// their PIN. Quarantining it (what any other non-transport error does) would
 /// throw away a perfectly good order over a lapsed session.
 class ReauthGate {
+  final DateTime Function() _now;
+
+  ReauthGate({DateTime Function()? now}) : _now = now ?? DateTime.now;
+
   /// Asks the operator for their PIN; true once they have entered it.
   Future<bool> Function()? onReauthRequired;
 
@@ -59,15 +63,18 @@ class ReauthGate {
   bool get isPaused => _paused;
 
   /// True when a flush must not run right now.
-  bool get blocksFlush {
-    if (!_paused) return false;
+  bool get blocksFlush => _paused;
+
+  /// If the gate is paused and the operator dismissed the reauth dialog more
+  /// than [reprompt] ago, prompt again.
+  void checkReprompt() {
+    if (!_paused) return;
     final declined = _declinedAt;
     if (!_prompting &&
         declined != null &&
-        DateTime.now().difference(declined) > reprompt) {
+        _now().difference(declined) > reprompt) {
       trip();
     }
-    return true;
   }
 
   void trip() {
@@ -85,10 +92,10 @@ class ReauthGate {
         _declinedAt = null;
         onUnpaused?.call();
       } else {
-        _declinedAt = DateTime.now();
+        _declinedAt = _now();
       }
     } catch (_) {
-      _declinedAt = DateTime.now();
+      _declinedAt = _now();
     } finally {
       _prompting = false;
     }
@@ -180,7 +187,9 @@ class KotQueueService {
 
   Future<void>? _flushFuture;
 
-  final ReauthGate _gate = ReauthGate();
+  final ReauthGate _gate;
+
+  KotQueueService({DateTime Function()? now}) : _gate = ReauthGate(now: now);
 
   /// See [ReauthGate.onReauthRequired].
   set onReauthRequired(Future<bool> Function()? hook) =>
@@ -193,6 +202,9 @@ class KotQueueService {
 
   /// Clears a reauth pause (a new verified session).
   void resume() => _gate.resume();
+
+  /// Explicitly checks whether a reprompt should be triggered.
+  void checkReprompt() => _gate.checkReprompt();
 
   /// The signed-in operator's id, for stamping entries and refusing to replay
   /// one queued under somebody else. Wired by SyncService.
@@ -344,6 +356,7 @@ class KotQueueService {
 
   Future<bool> flush(SocketService socket) {
     if (socket.state != SocketState.verified) return Future<bool>.value(false);
+    _gate.checkReprompt();
     if (_gate.blocksFlush) return Future<bool>.value(false);
     final existing = _flushFuture;
     if (existing != null) {

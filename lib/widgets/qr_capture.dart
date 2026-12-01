@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../theme/tokens.dart';
+import 'app_input_box.dart';
 import 'app_surface.dart';
 import 'liquid_chrome.dart';
 import 'sheet_handle.dart';
@@ -116,23 +117,18 @@ class _QrCaptureSheetState extends State<_QrCaptureSheet> {
             const SizedBox(height: 12),
             Row(children: [
               Expanded(
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: context.palette.surface,
-                    borderRadius: const BorderRadius.all(AppRadii.sm),
-                    border:
-                        Border.all(color: context.palette.hairline, width: 1.5),
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: AppInputBox(
                   child: TextField(
                     controller: _typed,
                     style: AppTypography.bodyMd,
-                    cursorColor: AppColors.terra,
+                    cursorColor: context.palette.terraText,
                     textCapitalization: TextCapitalization.characters,
                     textInputAction: TextInputAction.done,
                     onSubmitted: _finish,
                     decoration: InputDecoration(
                       border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
                       hintText: widget.hint,
                       hintStyle: AppTypography.caption,
                       isDense: true,

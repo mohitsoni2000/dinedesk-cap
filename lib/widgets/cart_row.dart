@@ -46,7 +46,7 @@ class CartRow extends ConsumerWidget {
                   Text(
                     '"${line.itemNote}"',
                     style: AppTypography.caption.copyWith(
-                      color: AppColors.terra600,
+                      color: context.palette.terraText,
                       fontStyle: FontStyle.italic,
                     ),
                   ),
@@ -127,10 +127,10 @@ class CartRow extends ConsumerWidget {
             ),
           ] else if (line.syncStatus == SyncStatus.failed) ...[
             const SizedBox(width: 8),
-            const Icon(
+            Icon(
               Icons.warning_amber_rounded,
               size: 16,
-              color: AppColors.warn,
+              color: context.palette.warnText,
             ),
           ],
         ],
@@ -145,7 +145,8 @@ class VegMark extends StatelessWidget {
   const VegMark({super.key, required this.isVeg});
   @override
   Widget build(BuildContext context) {
-    final color = isVeg ? AppColors.success : AppColors.danger;
+    final color =
+        isVeg ? context.palette.successText : context.palette.dangerText;
     return Container(
       width: 14,
       height: 14,

@@ -282,7 +282,7 @@ class _TicketIssueScreenState extends ConsumerState<TicketIssueScreen> {
     final sell = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        backgroundColor: dialog.palette.surface,
+        backgroundColor: dialog.palette.elevated,
         title: const Text('The total changed', style: AppTypography.title),
         content: Text(
             "The desk's total is now ${formatRupees(fresh)} (this phone "
@@ -346,7 +346,7 @@ class _TicketIssueScreenState extends ConsumerState<TicketIssueScreen> {
     final drop = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        backgroundColor: dialog.palette.surface,
+        backgroundColor: dialog.palette.elevated,
         title: const Text('Drop this sale?', style: AppTypography.title),
         content: const Text(
             'Only if the desk shows no such sale (check Recent). If it went '
@@ -359,8 +359,8 @@ class _TicketIssueScreenState extends ConsumerState<TicketIssueScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(true),
-            child: const Text('Drop it',
-                style: TextStyle(color: AppColors.danger)),
+            child: Text('Drop it',
+                style: TextStyle(color: dialog.palette.dangerText)),
           ),
         ],
       ),
@@ -374,7 +374,7 @@ class _TicketIssueScreenState extends ConsumerState<TicketIssueScreen> {
     final recent = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        backgroundColor: dialog.palette.surface,
+        backgroundColor: dialog.palette.elevated,
         title: const Text('Check this sale', style: AppTypography.title),
         content: const Text(kIssueUnreadable, style: AppTypography.bodyMd),
         actions: [
@@ -397,7 +397,7 @@ class _TicketIssueScreenState extends ConsumerState<TicketIssueScreen> {
     final park = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        backgroundColor: dialog.palette.surface,
+        backgroundColor: dialog.palette.elevated,
         title:
             const Text('The desk is not reachable', style: AppTypography.title),
         content: const Text(
@@ -618,7 +618,7 @@ class _TicketIssueScreenState extends ConsumerState<TicketIssueScreen> {
                               '$missing ${missing == 1 ? 'ticket is' : 'tickets are'} '
                               'of a type no longer on sale and left out',
                               style: AppTypography.caption
-                                  .copyWith(color: AppColors.warn),
+                                  .copyWith(color: palette.warnText),
                             ),
                           ],
                           const SizedBox(height: 16),
@@ -633,9 +633,12 @@ class _TicketIssueScreenState extends ConsumerState<TicketIssueScreen> {
                                 controller: _guestName,
                                 enabled: editable,
                                 maxLength: 100,
+                                cursorColor: palette.terraText,
                                 textCapitalization: TextCapitalization.words,
                                 decoration: const InputDecoration(
                                   border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
                                   hintText: 'Name',
                                   isDense: true,
                                   counterText: '',
@@ -647,9 +650,14 @@ class _TicketIssueScreenState extends ConsumerState<TicketIssueScreen> {
                                 controller: _guestPhone,
                                 enabled: editable,
                                 maxLength: 24,
+                                cursorColor: palette.terraText,
                                 keyboardType: TextInputType.phone,
                                 decoration: InputDecoration(
                                   border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  errorBorder: InputBorder.none,
+                                  focusedErrorBorder: InputBorder.none,
                                   hintText: 'Phone',
                                   isDense: true,
                                   counterText: '',
@@ -739,16 +747,18 @@ class _PendingIssueCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return AppCard(
-      background: AppColors.amber.withValues(alpha: 0.10),
-      border: Border.all(color: AppColors.amber.withValues(alpha: 0.4)),
+      background: palette.warnBg,
+      border: Border.all(color: palette.warnText.withValues(alpha: 0.4)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(children: [
-            Icon(Icons.sync_problem_outlined, color: AppColors.warn, size: 20),
-            SizedBox(width: 8),
-            Expanded(
+          Row(children: [
+            Icon(Icons.sync_problem_outlined,
+                color: palette.warnText, size: 20),
+            const SizedBox(width: 8),
+            const Expanded(
               child: Text('Not confirmed yet', style: AppTypography.title),
             ),
           ]),

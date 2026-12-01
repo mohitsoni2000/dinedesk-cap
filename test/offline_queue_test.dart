@@ -267,6 +267,81 @@ void main() {
       kots.resume();
       expect(kots.isPaused, isFalse);
     });
+
+    test(
+        'blocksFlush is a pure property without side-effects and checkReprompt trips after reprompt duration',
+        () async {
+      var now = DateTime(2026, 11, 21, 10, 0, 0);
+      final gate = ReauthGate(now: () => now);
+
+      var prompts = 0;
+      gate.onReauthRequired = () async {
+        prompts++;
+        return false;
+      };
+
+      expect(gate.isPaused, isFalse);
+      expect(gate.blocksFlush, isFalse);
+
+      gate.trip();
+      await Future<void>.delayed(Duration.zero);
+      expect(prompts, 1);
+      expect(gate.isPaused, isTrue);
+      expect(gate.blocksFlush, isTrue);
+
+      now = now.add(const Duration(seconds: 65));
+
+      // Pure getter: inspecting blocksFlush does not trip
+      expect(gate.blocksFlush, isTrue);
+      expect(gate.blocksFlush, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(prompts, 1);
+
+      // Explicit checkReprompt trips
+      gate.checkReprompt();
+      await Future<void>.delayed(Duration.zero);
+      expect(prompts, 2);
+    });
+
+    test('flush triggers reprompt after reprompt duration has elapsed', () async {
+      var now = DateTime(2026, 11, 21, 10, 0, 0);
+      final testKots = KotQueueService(now: () => now);
+      final testOrders = OfflineOrderQueueService(testKots, now: () => now);
+
+      socket.debugSetState(SocketState.verified);
+      var prompts = 0;
+      testOrders.onReauthRequired = () async {
+        prompts++;
+        return false;
+      };
+
+      script['order:create'] = <Object>[
+        <String, dynamic>{
+          'kind': 'error',
+          'code': 'reauth_required',
+        }
+      ];
+
+      await testOrders.submitOrder(
+        socket,
+        orderEvent: 'order:create',
+        orderPayload: <String, dynamic>{'items': <dynamic>[]},
+        orderRequestId: 'req1',
+        kotRequestId: 'kreq1',
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(prompts, 1);
+      expect(testOrders.isPaused, isTrue);
+
+      now = now.add(const Duration(seconds: 70));
+      expect(testOrders.isPaused, isTrue);
+      expect(prompts, 1);
+
+      // flush() explicitly calls checkReprompt()
+      await testOrders.flush(socket);
+      await Future<void>.delayed(Duration.zero);
+      expect(prompts, 2);
+    });
   });
 
   group('KOT duplicates: nothing_to_send means it already went', () {

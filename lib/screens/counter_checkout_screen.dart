@@ -32,7 +32,9 @@ import '../widgets/counter_park_actions.dart';
 import '../widgets/cover_redeem_section.dart';
 import '../widgets/desk_offline_strip.dart';
 import '../widgets/dynamic_toast.dart';
+import '../widgets/item_detail_sheet.dart';
 import '../widgets/liquid_chrome.dart';
+import '../widgets/note_tag_chips.dart';
 import '../widgets/order_submitting_overlay.dart';
 import '../widgets/tender_form.dart';
 import '../widgets/token_badge.dart';
@@ -486,7 +488,7 @@ class _CounterCheckoutScreenState extends ConsumerState<CounterCheckoutScreen> {
     final charge = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        backgroundColor: dialog.palette.surface,
+        backgroundColor: dialog.palette.elevated,
         title: const Text('The total changed', style: AppTypography.title),
         content: Text(
             "The desk's total is now ${formatRupees(fresh)} (this phone "
@@ -557,7 +559,7 @@ class _CounterCheckoutScreenState extends ConsumerState<CounterCheckoutScreen> {
     final drop = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        backgroundColor: dialog.palette.surface,
+        backgroundColor: dialog.palette.elevated,
         title: const Text('Drop this Pay & Fire?', style: AppTypography.title),
         content: const Text(
             'Only if the desk shows no such order. If it went through, '
@@ -570,8 +572,8 @@ class _CounterCheckoutScreenState extends ConsumerState<CounterCheckoutScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(true),
-            child: const Text('Drop it',
-                style: TextStyle(color: AppColors.danger)),
+            child: Text('Drop it',
+                style: TextStyle(color: dialog.palette.dangerText)),
           ),
         ],
       ),
@@ -586,7 +588,7 @@ class _CounterCheckoutScreenState extends ConsumerState<CounterCheckoutScreen> {
     final park = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        backgroundColor: dialog.palette.surface,
+        backgroundColor: dialog.palette.elevated,
         title:
             const Text('The desk is not reachable', style: AppTypography.title),
         content: const Text(
@@ -940,7 +942,7 @@ class _CounterCheckoutScreenState extends ConsumerState<CounterCheckoutScreen> {
                                 size: 20,
                                 color: _customer == null
                                     ? context.palette.ink70
-                                    : AppColors.terra600),
+                                    : context.palette.terraText),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
@@ -965,11 +967,46 @@ class _CounterCheckoutScreenState extends ConsumerState<CounterCheckoutScreen> {
                         ),
                         const SizedBox(height: 12),
                       ],
+                      if (editable)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'ITEMS',
+                                style: AppTypography.micro
+                                    .copyWith(letterSpacing: 1.4),
+                              ),
+                            ),
+                            TextButton.icon(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                foregroundColor: context.palette.terraText,
+                              ),
+                              onPressed: () =>
+                                  showApplyNoteToAllCartItemsDialog(
+                                      context, ref),
+                              icon: const Icon(Icons.edit_note, size: 16),
+                              label: const Text('Note all items'),
+                            ),
+                          ],
+                        ),
                       AppCard(
                         padding: EdgeInsets.zero,
                         child: Column(children: [
                           for (var i = 0; i < cart.length; i++) ...[
-                            CartRow(line: cart[i], index: i),
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: editable
+                                  ? () => ItemDetailSheet.show(
+                                        context,
+                                        cart[i].item,
+                                        editing: cart[i],
+                                      )
+                                  : null,
+                              child: CartRow(line: cart[i], index: i),
+                            ),
                             if (i < cart.length - 1)
                               Divider(height: 1, color: context.palette.ink10),
                           ],
@@ -977,17 +1014,56 @@ class _CounterCheckoutScreenState extends ConsumerState<CounterCheckoutScreen> {
                       ),
                       const SizedBox(height: 12),
                       AppCard(
-                        child: TextField(
-                          controller: _notes,
-                          enabled: editable,
-                          maxLines: 2,
-                          maxLength: 500,
-                          decoration: const InputDecoration(
-                            border: InputBorder.none,
-                            hintText: 'Order note (allergies, packing…)',
-                            isDense: true,
-                            counterText: '',
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            TextField(
+                              controller: _notes,
+                              enabled: editable,
+                              maxLines: 2,
+                              maxLength: 500,
+                              decoration: const InputDecoration(
+                                border: InputBorder.none,
+                                hintText: 'Order note (allergies, packing…)',
+                                isDense: true,
+                                counterText: '',
+                              ),
+                            ),
+                            if (editable)
+                              ValueListenableBuilder<TextEditingValue>(
+                                valueListenable: _notes,
+                                builder: (_, val, __) {
+                                  final note = val.text.trim();
+                                  if (note.isEmpty || cart.isEmpty) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton.icon(
+                                      style: TextButton.styleFrom(
+                                        visualDensity: VisualDensity.compact,
+                                        foregroundColor:
+                                            context.palette.terraText,
+                                      ),
+                                      onPressed: () {
+                                        ref
+                                            .read(cartProvider.notifier)
+                                            .applyNoteToAll(note);
+                                        DynamicToast.show(
+                                          context,
+                                          message: 'Note applied to all items',
+                                          kind: ToastKind.success,
+                                          duration: const Duration(seconds: 2),
+                                        );
+                                      },
+                                      icon:
+                                          const Icon(Icons.done_all, size: 15),
+                                      label: const Text('Apply to all items'),
+                                    ),
+                                  );
+                                },
+                              ),
+                          ],
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -1026,11 +1102,11 @@ class _CounterCheckoutScreenState extends ConsumerState<CounterCheckoutScreen> {
                           ),
                         if (coverPaysAll) ...[
                           const SizedBox(height: 12),
-                          const Row(children: [
+                          Row(children: [
                             Icon(Icons.check_circle_outline,
-                                color: AppColors.success, size: 18),
-                            SizedBox(width: 8),
-                            Text('Cover pays it all, by the estimate',
+                                color: context.palette.successText, size: 18),
+                            const SizedBox(width: 8),
+                            const Text('Cover pays it all, by the estimate',
                                 style: AppTypography.bodyMd),
                           ]),
                         ] else ...[
@@ -1117,7 +1193,8 @@ class _TotalsCard extends StatelessWidget {
             GestureDetector(
               onTap: onRetry,
               child: Text("Couldn't get the total from the desk — tap to retry",
-                  style: AppTypography.caption.copyWith(color: AppColors.warn)),
+                  style: AppTypography.caption
+                      .copyWith(color: context.palette.warnText)),
             )
           else
             const Text('Calculating the total…', style: AppTypography.caption),
@@ -1135,16 +1212,18 @@ class _PendingCheckoutCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return AppCard(
-      background: AppColors.amber.withValues(alpha: 0.10),
-      border: Border.all(color: AppColors.amber.withValues(alpha: 0.4)),
+      background: palette.warnBg,
+      border: Border.all(color: palette.warnText.withValues(alpha: 0.4)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(children: [
-            Icon(Icons.sync_problem_outlined, color: AppColors.warn, size: 20),
-            SizedBox(width: 8),
-            Expanded(
+          Row(children: [
+            Icon(Icons.sync_problem_outlined,
+                color: palette.warnText, size: 20),
+            const SizedBox(width: 8),
+            const Expanded(
               child: Text('Not confirmed yet', style: AppTypography.title),
             ),
           ]),

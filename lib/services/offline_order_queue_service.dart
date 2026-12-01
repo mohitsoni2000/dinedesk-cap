@@ -164,10 +164,10 @@ class OfflineOrderQueueService {
 
   final KotQueueService _kotQueue;
   final DateTime Function() _now;
+  final ReauthGate _gate;
   OfflineOrderQueueService(this._kotQueue, {DateTime Function()? now})
-      : _now = now ?? DateTime.now;
-
-  final ReauthGate _gate = ReauthGate();
+      : _now = now ?? DateTime.now,
+        _gate = ReauthGate(now: now);
 
   /// See [ReauthGate.onReauthRequired].
   set onReauthRequired(Future<bool> Function()? hook) {
@@ -182,6 +182,9 @@ class OfflineOrderQueueService {
 
   /// Clears a reauth pause (a new verified session).
   void resume() => _gate.resume();
+
+  /// Explicitly checks whether a reprompt should be triggered.
+  void checkReprompt() => _gate.checkReprompt();
 
   /// The signed-in operator's id. Entries are stamped with it, and one queued
   /// under somebody else is dead-lettered instead of replayed under the wrong
@@ -480,6 +483,7 @@ class OfflineOrderQueueService {
   /// because the desk went unreachable again mid-flush.
   Future<bool> flush(SocketService socket) {
     if (socket.state != SocketState.verified) return Future<bool>.value(false);
+    _gate.checkReprompt();
     if (_gate.blocksFlush) return Future<bool>.value(false);
     final existing = _flushFuture;
     if (existing != null) {

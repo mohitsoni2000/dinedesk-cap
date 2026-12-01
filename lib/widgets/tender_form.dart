@@ -4,6 +4,7 @@ import '../data/currency.dart';
 import '../data/money.dart';
 import '../models/pay_mode.dart';
 import '../theme/tokens.dart';
+import 'app_input_box.dart';
 import 'app_surface.dart';
 
 /// One tender added to a split: the mode as shown, and what it sends.
@@ -245,14 +246,16 @@ class TenderForm extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: AppColors.danger.withValues(alpha: 0.08),
+            color: context.palette.dangerBg,
             borderRadius: const BorderRadius.all(AppRadii.sm),
-            border: Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
+            border: Border.all(
+                color: context.palette.dangerText.withValues(alpha: 0.35)),
           ),
-          child: const Row(children: [
-            Icon(Icons.warning_amber, color: AppColors.danger, size: 16),
-            SizedBox(width: 8),
-            Expanded(
+          child: Row(children: [
+            Icon(Icons.warning_amber,
+                color: context.palette.dangerText, size: 16),
+            const SizedBox(width: 8),
+            const Expanded(
                 child: Text('Link a customer to use Credit',
                     style: AppTypography.caption)),
           ]),
@@ -307,20 +310,21 @@ class TenderForm extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: AppColors.success.withValues(alpha: 0.08),
+              color: context.palette.successBg,
               borderRadius: const BorderRadius.all(AppRadii.sm),
-              border:
-                  Border.all(color: AppColors.success.withValues(alpha: 0.3)),
+              border: Border.all(
+                  color: context.palette.successText.withValues(alpha: 0.35)),
             ),
             child: Row(children: [
-              const Icon(Icons.change_circle_outlined,
-                  color: AppColors.success, size: 18),
+              Icon(Icons.change_circle_outlined,
+                  color: context.palette.successText, size: 18),
               const SizedBox(width: 8),
               const Text('Change:', style: AppTypography.bodyMd),
               const Spacer(),
               Text(formatRupeesCompact(change),
                   style: AppTypography.title.copyWith(
-                      color: AppColors.success, fontWeight: FontWeight.w700)),
+                      color: context.palette.successText,
+                      fontWeight: FontWeight.w700)),
             ]),
           ),
         ],
@@ -364,8 +368,8 @@ class TenderForm extends StatelessWidget {
           Text('Remaining: ${formatRupeesCompact(remaining)}',
               style: AppTypography.caption.copyWith(
                   color: remaining.isPositive
-                      ? AppColors.terra500
-                      : AppColors.success,
+                      ? context.palette.terraText
+                      : context.palette.successText,
                   fontWeight: FontWeight.w600)),
         ]),
         const SizedBox(height: 8),
@@ -388,8 +392,8 @@ class TenderForm extends StatelessWidget {
                 const SizedBox(width: 8),
                 GestureDetector(
                   onTap: () => c.removeSplitAt(i),
-                  child: const Icon(Icons.close,
-                      size: 16, color: AppColors.danger),
+                  child: Icon(Icons.close,
+                      size: 16, color: context.palette.dangerText),
                 ),
               ]),
             ),
@@ -405,22 +409,22 @@ class TenderForm extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
-                  color: AppColors.amber.withValues(alpha: 0.1),
+                  color: context.palette.warnBg,
                   borderRadius: const BorderRadius.all(AppRadii.sm),
-                  border:
-                      Border.all(color: AppColors.amber.withValues(alpha: 0.3)),
+                  border: Border.all(
+                      color: context.palette.warnText.withValues(alpha: 0.35)),
                 ),
                 child: Row(children: [
-                  const Icon(Icons.monetization_on_outlined,
-                      color: AppColors.amber, size: 16),
+                  Icon(Icons.monetization_on_outlined,
+                      color: context.palette.warnText, size: 16),
                   const SizedBox(width: 8),
                   Expanded(
                       child: Text(
                           'Settle ${formatRupeesCompact(remaining)} shortfall (round-off)',
                           style: AppTypography.caption
                               .copyWith(fontWeight: FontWeight.w600))),
-                  const Icon(Icons.add_circle_outline,
-                      color: AppColors.amber, size: 16),
+                  Icon(Icons.add_circle_outline,
+                      color: context.palette.warnText, size: 16),
                 ]),
               ),
             ),
@@ -480,20 +484,16 @@ class _InputField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: context.palette.surface,
-        borderRadius: const BorderRadius.all(AppRadii.sm),
-        border: Border.all(color: context.palette.hairline, width: 1.5),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+    return AppInputBox(
       child: TextField(
         controller: controller,
         keyboardType: keyboardType,
         style: AppTypography.bodyMd,
-        cursorColor: AppColors.terra,
+        cursorColor: context.palette.terraText,
         decoration: InputDecoration(
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
           hintText: hint,
           hintStyle: AppTypography.caption,
           isDense: true,
@@ -537,11 +537,11 @@ class _ModeChip extends StatelessWidget {
           children: [
             Icon(icon,
                 size: 16,
-                color: selected ? AppColors.terraDeep : palette.ink70),
+                color: selected ? palette.onTerraSoft : palette.ink70),
             const SizedBox(width: 6),
             Text(label,
                 style: AppTypography.bodyMd.copyWith(
-                    color: selected ? AppColors.terraDeep : palette.ink,
+                    color: selected ? palette.onTerraSoft : palette.ink,
                     fontWeight: FontWeight.w600)),
           ],
         ),

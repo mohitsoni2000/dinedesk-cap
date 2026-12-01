@@ -101,7 +101,7 @@ Future<bool> _makeRoom(
   final choice = await showDialog<_CartInProgress>(
     context: context,
     builder: (dialog) => AlertDialog(
-      backgroundColor: dialog.palette.surface,
+      backgroundColor: dialog.palette.elevated,
       title: const Text('Cart in progress', style: AppTypography.title),
       content: Text(
           'There ${count == 1 ? 'is 1 item' : 'are $count items'} in the '
@@ -114,8 +114,8 @@ Future<bool> _makeRoom(
         ),
         TextButton(
           onPressed: () => Navigator.of(dialog).pop(_CartInProgress.replace),
-          child:
-              const Text('Replace', style: TextStyle(color: AppColors.danger)),
+          child: Text('Replace',
+              style: TextStyle(color: dialog.palette.dangerText)),
         ),
         TextButton(
           onPressed: () =>
@@ -149,7 +149,7 @@ Future<bool> _replaceAtCap(
   final choice = await showDialog<_AtCap>(
     context: context,
     builder: (dialog) => AlertDialog(
-      backgroundColor: dialog.palette.surface,
+      backgroundColor: dialog.palette.elevated,
       title: const Text('Parking is full', style: AppTypography.title),
       content: Text(
           'You already have $limit parked carts, so the cart on screen '
@@ -163,8 +163,8 @@ Future<bool> _replaceAtCap(
         ),
         TextButton(
           onPressed: () => Navigator.of(dialog).pop(_AtCap.replace),
-          child: const Text('Replace current cart',
-              style: TextStyle(color: AppColors.danger)),
+          child: Text('Replace current cart',
+              style: TextStyle(color: dialog.palette.dangerText)),
         ),
       ],
     ),

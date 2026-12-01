@@ -319,6 +319,7 @@ class SocketService {
           .setAuth(<String, dynamic>{
             'recovery': <String, dynamic>{
               'employee_id': employeeId,
+              'phone': employeeId,
               'pin': pin,
               'device_secret': deviceSecret,
             },
@@ -386,6 +387,7 @@ class SocketService {
           .setAuth(<String, dynamic>{
             'pairing': <String, dynamic>{
               'employee_id': employeeId,
+              'phone': employeeId,
               'pin': pin,
             },
           })
@@ -670,7 +672,20 @@ class SocketService {
     });
     socket.onDisconnect((Object? reason) {
       logD(_tag, 'disconnected: $reason');
+      if (drainBufferedControlEvents(socket)) return;
       _setState(SocketState.disconnected);
+      // Manager.ondecoded dispatches incoming packets via Future.microtask, so
+      // when IOWebSocketTransport closes in the same TCP read batch as a
+      // server-sent `force:disconnect` + `disconnect(true)`, `Socket.onclose`
+      // flips `connected = false` first and the control packet ends up parked in
+      // `socket.receiveBuffer` one microtask later instead of firing listeners.
+      if (reason != 'io client disconnect') {
+        Future.microtask(() {
+          if (_socket == socket) {
+            drainBufferedControlEvents(socket);
+          }
+        });
+      }
     });
     socket.onConnectError((Object? err) {
       logE(_tag, 'connection error', err);
@@ -1162,6 +1177,44 @@ class SocketService {
   /// Installs an io.Socket without dialling (tests that only need listeners).
   @visibleForTesting
   void debugAttachSocket(io.Socket socket) => _socket = socket;
+
+  /// Drains any `force:disconnect` event that landed in `socket.receiveBuffer`
+  /// because a transport close flipped `connected = false` before
+  /// `Manager.ondecoded`'s microtask ran. Returns true if at least one control
+  /// event was delivered.
+  @visibleForTesting
+  bool drainBufferedControlEvents([io.Socket? target]) {
+    final socket = target ?? _socket;
+    if (socket == null) return false;
+    final registered = _handlers['force:disconnect'];
+    if (registered == null || registered.isEmpty) return false;
+    final buf = socket.receiveBuffer;
+    if (buf.isEmpty) return false;
+
+    final matched = <List<dynamic>>[];
+    buf.removeWhere((dynamic entry) {
+      if (entry is List &&
+          entry.isNotEmpty &&
+          entry.first == 'force:disconnect') {
+        matched.add(List<dynamic>.of(entry));
+        return true;
+      }
+      return false;
+    });
+    if (matched.isEmpty) return false;
+
+    final handlers = List<void Function(dynamic)>.of(registered);
+    logD(_tag, 'delivering buffered force:disconnect after disconnect race');
+    for (final entry in matched) {
+      final dynamic arg = entry.length > 2
+          ? entry.sublist(1)
+          : (entry.length == 2 ? entry[1] : null);
+      for (final h in handlers) {
+        h(arg);
+      }
+    }
+    return true;
+  }
 
   /// Events with at least one listener registered through [on].
   @visibleForTesting

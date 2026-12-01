@@ -143,11 +143,20 @@ class _KotCard extends ConsumerWidget {
     required this.tableServerId,
   });
 
-  Color get _statusColor => switch (order.status) {
-        OrderStatus.sent => AppColors.success,
-        OrderStatus.modified => AppColors.warn,
-        OrderStatus.cancelled => AppColors.danger,
-        OrderStatus.paid => AppColors.teal,
+  (Color, Color) _statusTints(BuildContext context) => switch (order.status) {
+        OrderStatus.sent => (
+            context.palette.successBg,
+            context.palette.successText
+          ),
+        OrderStatus.modified => (
+            context.palette.warnBg,
+            context.palette.warnText
+          ),
+        OrderStatus.cancelled => (
+            context.palette.dangerBg,
+            context.palette.dangerText
+          ),
+        OrderStatus.paid => (context.palette.paidBg, context.palette.paidText),
       };
 
   String get _statusLabel => switch (order.status) {
@@ -183,6 +192,7 @@ class _KotCard extends ConsumerWidget {
     );
     final myId = ref.watch(operatorProvider)?.id;
     final isMine = order.createdBy != null && order.createdBy == myId;
+    final (statusBg, statusFg) = _statusTints(context);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -200,7 +210,7 @@ class _KotCard extends ConsumerWidget {
                 width: 4,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: _statusColor,
+                  color: statusFg,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -219,12 +229,12 @@ class _KotCard extends ConsumerWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
-                            color: _statusColor.withValues(alpha: 0.14),
+                            color: statusBg,
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(_statusLabel,
                               style: AppTypography.micro.copyWith(
-                                  color: _statusColor, letterSpacing: 0.6)),
+                                  color: statusFg, letterSpacing: 0.6)),
                         ),
                         if (isMine) ...[
                           const SizedBox(width: 6),
@@ -237,7 +247,7 @@ class _KotCard extends ConsumerWidget {
                             ),
                             child: Text('YOU',
                                 style: AppTypography.pill
-                                    .copyWith(color: AppColors.terraDeep)),
+                                    .copyWith(color: context.palette.onTerraSoft)),
                           ),
                         ],
                       ],
@@ -291,7 +301,7 @@ class _KotCard extends ConsumerWidget {
                   _KotCardAction(
                     icon: Icons.edit_note,
                     label: 'Edit KOT',
-                    tint: AppColors.warn,
+                    tint: context.palette.warnText,
                     onTap: () => KotEditSheet.show(context, order),
                   ),
                 if (canEdit && canShift) const SizedBox(width: 16),
@@ -299,7 +309,7 @@ class _KotCard extends ConsumerWidget {
                   _KotCardAction(
                     icon: Icons.swap_horiz,
                     label: 'Shift KOT',
-                    tint: AppColors.terra,
+                    tint: context.palette.terraText,
                     onTap: () =>
                         KotShiftSheet.show(context, order, tableServerId),
                   ),

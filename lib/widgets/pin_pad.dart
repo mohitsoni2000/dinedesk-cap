@@ -6,7 +6,7 @@ Future<void> showForgotPinDialog(BuildContext context) {
   return showDialog<void>(
     context: context,
     builder: (_) => AlertDialog(
-      backgroundColor: context.palette.surface,
+      backgroundColor: context.palette.elevated,
       title: const Text('Forgot your PIN?', style: AppTypography.title),
       content: const Text(
         'Operator PINs live on the admin desktop. Ask your manager to '
@@ -27,6 +27,7 @@ class PinPad extends StatelessWidget {
   final void Function(String key) onKeyPress;
   final VoidCallback onForgot;
   final VoidCallback onDelete;
+  final VoidCallback? onBiometric;
 
   final double rowVerticalPadding;
 
@@ -39,6 +40,7 @@ class PinPad extends StatelessWidget {
     required this.onKeyPress,
     required this.onForgot,
     required this.onDelete,
+    this.onBiometric,
     this.rowVerticalPadding = 6,
     this.keyVerticalPadding = 18,
     this.enabled = true,
@@ -48,7 +50,7 @@ class PinPad extends StatelessWidget {
     ['1', '2', '3'],
     ['4', '5', '6'],
     ['7', '8', '9'],
-    ['forgot', '0', 'del'],
+    ['action', '0', 'del'],
   ];
 
   static const double maxWidth = 380;
@@ -84,7 +86,21 @@ class PinPad extends StatelessWidget {
   }
 
   Widget _buildKey(BuildContext context, String k) {
-    if (k == 'forgot') {
+    if (k == 'action') {
+      if (onBiometric != null) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: _PinKey(
+            keyVerticalPadding: keyVerticalPadding - 4,
+            onTap: onBiometric,
+            child: Icon(
+              Icons.fingerprint_rounded,
+              color: context.palette.terraText,
+              size: 30,
+            ),
+          ),
+        );
+      }
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
         child: _PinKey(

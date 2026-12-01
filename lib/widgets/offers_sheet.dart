@@ -10,6 +10,7 @@ import '../data/currency.dart';
 import '../theme/tokens.dart';
 import '../utils/ack_message.dart';
 import '../utils/socket_helpers.dart';
+import 'app_input_box.dart';
 import 'app_surface.dart';
 import 'dynamic_toast.dart';
 import 'liquid_chrome.dart';
@@ -264,19 +265,16 @@ class _OffersSheetState extends ConsumerState<_OffersSheet> {
             Text('HAVE A COUPON CODE?',
                 style: AppTypography.micro.copyWith(letterSpacing: 1.2)),
             const SizedBox(height: 8),
-            Container(
-              decoration: BoxDecoration(
-                color: context.palette.surface,
-                borderRadius: const BorderRadius.all(AppRadii.sm),
-                border: Border.all(color: context.palette.hairline, width: 1.5),
-              ),
+            AppInputBox(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
               child: TextField(
                 controller: _couponController,
-                cursorColor: AppColors.terra,
+                cursorColor: context.palette.terraText,
                 textCapitalization: TextCapitalization.characters,
                 decoration: InputDecoration(
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
                   hintText: 'Enter coupon code',
                   icon: Icon(Icons.confirmation_number_outlined,
                       color: context.palette.ink50),
@@ -329,7 +327,8 @@ class _OfferTile extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           if (applied)
-            const Icon(Icons.check_circle, color: AppColors.success, size: 20)
+            Icon(Icons.check_circle,
+                color: context.palette.successText, size: 20)
           else
             LiquidSecondaryButton(
               label: loading ? '...' : 'Apply',
@@ -359,7 +358,8 @@ class _AppliedOfferTile extends StatelessWidget {
       shadow: const [],
       child: Row(
         children: [
-          const Icon(Icons.check_circle, color: AppColors.success, size: 18),
+          Icon(Icons.check_circle,
+              color: context.palette.successText, size: 18),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -371,7 +371,7 @@ class _AppliedOfferTile extends StatelessWidget {
                 if (offer.totalDiscount.isPositive)
                   Text('-${formatRupeesCompact(offer.totalDiscount)}',
                       style: AppTypography.caption
-                          .copyWith(color: AppColors.success)),
+                          .copyWith(color: context.palette.successText)),
               ],
             ),
           ),

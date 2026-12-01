@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -86,33 +87,38 @@ class _QrCameraScanScreenState extends ConsumerState<QrCameraScanScreen>
     final notifier = ref.read(qrScanProvider.notifier);
 
     if (state.cameraFailed) {
-      return Scaffold(
-        backgroundColor: AppColors.ink,
-        body: SafeArea(
-          child: Stack(
-            children: [
-              CameraUnavailableView(
-                onOpenSettings: () {
-                  _userOpenedSettings = true;
-                },
-              ),
-              Positioned(
-                top: 12,
-                left: 16,
-                child: _GlassIconButton(
-                  label: 'Back to pairing menu',
-                  icon: Icons.arrow_back_rounded,
-                  onTap: _onBack,
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: AppPalette.dark.systemUiOverlayStyle,
+        child: Scaffold(
+          backgroundColor: AppColors.ink,
+          body: SafeArea(
+            child: Stack(
+              children: [
+                CameraUnavailableView(
+                  onOpenSettings: () {
+                    _userOpenedSettings = true;
+                  },
                 ),
-              ),
-            ],
+                Positioned(
+                  top: 12,
+                  left: 16,
+                  child: _GlassIconButton(
+                    label: 'Back to pairing menu',
+                    icon: Icons.arrow_back_rounded,
+                    onTap: _onBack,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
     }
 
-    return Scaffold(
-      backgroundColor: AppColors.ink,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppPalette.dark.systemUiOverlayStyle,
+      child: Scaffold(
+        backgroundColor: AppColors.ink,
       body: SizedBox.expand(
         child: Stack(
           children: [
@@ -195,6 +201,7 @@ class _QrCameraScanScreenState extends ConsumerState<QrCameraScanScreen>
             ),
           ],
         ),
+      ),
       ),
     );
   }

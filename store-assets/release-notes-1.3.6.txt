@@ -1,0 +1,6 @@
+What's new in 1.3.6
+
+- Direct login with phone number and PIN: pair and sign in directly without mandatory QR code scanning.
+- Instant biometric unlock: unlock shifts and verify actions seamlessly using fingerprint/face unlock without repeatedly entering your PIN.
+- Fast action authorization: approve bills, KOTs, and payments with a single touch biometric sensor key right on the keypad.
+- Seamless pairing recovery and performance optimizations.

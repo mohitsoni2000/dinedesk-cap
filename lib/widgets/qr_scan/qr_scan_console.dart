@@ -137,24 +137,24 @@ class QrScanConsole extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
 
-                  // 4. Secondary Action Cards (Enter Code & Discover)
+                  // 4. Secondary Action Cards (Phone Login & Enter Code)
                   Row(
                     children: [
+                      Expanded(
+                        child: _PairingSecondaryCard(
+                          icon: Icons.phone_android_rounded,
+                          title: 'Phone / EMP',
+                          subtitle: 'PIN & fingerprint',
+                          onTap: () => DiscoverPairingSheet.show(context),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: _PairingSecondaryCard(
                           icon: Icons.keyboard_outlined,
                           title: 'Enter Code',
                           subtitle: 'IP, port & token',
                           onTap: () => ManualEntrySheet.show(context),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _PairingSecondaryCard(
-                          icon: Icons.wifi_find_rounded,
-                          title: 'Auto Discover',
-                          subtitle: 'Search Wi-Fi network',
-                          onTap: () => DiscoverPairingSheet.show(context),
                         ),
                       ),
                     ],

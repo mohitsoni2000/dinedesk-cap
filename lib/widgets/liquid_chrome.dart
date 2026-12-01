@@ -53,7 +53,7 @@ class LiquidBottomNav extends StatelessWidget {
                                 item: items[i],
                                 size: 20,
                                 color: Color.lerp(
-                                    palette.ink50, AppColors.terraDeep, t),
+                                    palette.ink50, palette.terraText, t),
                               ),
                             ),
                             const SizedBox(height: 3),
@@ -64,7 +64,7 @@ class LiquidBottomNav extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: AppTypography.navLabel.copyWith(
                                 color: Color.lerp(
-                                    palette.ink50, AppColors.terraDeep, t),
+                                    palette.ink50, palette.terraText, t),
                                 decoration: TextDecoration.none,
                               ),
                             ),

@@ -747,6 +747,7 @@ class ConnectionBootstrap extends StateNotifier<BootstrapOutcome> {
   /// tells the already-started ConnectionBootstrap about it). Only a full
   /// app restart would have picked the new pairing up.
   void connectWithFreshPairing(PairingInfo pairing) {
+    _ref.read(forceDisconnectedProvider.notifier).state = false;
     unawaited(_attemptConnect(pairing));
   }
 

@@ -76,9 +76,10 @@ class _TableMergeSheetState extends ConsumerState<TableMergeSheet> {
                     ],
                   )),
                   if (_pickedServerId != null)
-                    const LiquidPill(
-                      tint: AppColors.amber,
-                      child: Text('1 selected'),
+                    LiquidPill(
+                      tint: context.palette.warnBg,
+                      child: Text('1 selected',
+                          style: TextStyle(color: context.palette.warnText)),
                     ),
                 ],
               ),
@@ -139,8 +140,8 @@ class _TableMergeSheetState extends ConsumerState<TableMergeSheet> {
                                   child: Icon(Icons.table_restaurant_outlined,
                                       size: 18,
                                       color: on
-                                          ? AppColors.terraDeep
-                                          : AppColors.terra),
+                                          ? palette.onTerraSoft
+                                          : palette.terraText),
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
@@ -150,14 +151,14 @@ class _TableMergeSheetState extends ConsumerState<TableMergeSheet> {
                                     Text(t.id,
                                         style: AppTypography.bodyMd.copyWith(
                                           color: on
-                                              ? AppColors.terraDeep
+                                              ? palette.onTerraSoft
                                               : palette.ink,
                                           fontWeight: FontWeight.w600,
                                         )),
                                     Text('${t.seats} seats · ${t.state.name}',
                                         style: AppTypography.caption.copyWith(
                                           color: on
-                                              ? AppColors.terraInk
+                                              ? palette.onTerraSoft
                                               : palette.ink70,
                                         )),
                                   ],

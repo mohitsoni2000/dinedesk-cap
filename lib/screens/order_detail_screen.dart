@@ -285,7 +285,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: context.palette.surface,
+        backgroundColor: context.palette.elevated,
         title: Text('Cancel order ${order.id}?', style: AppTypography.title),
         content: const Text(
             'The kitchen will be notified to stop preparation. This cannot be undone.',
@@ -297,8 +297,8 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Cancel order',
-                style: TextStyle(color: AppColors.danger)),
+            child: Text('Cancel order',
+                style: TextStyle(color: context.palette.dangerText)),
           ),
         ],
       ),
@@ -548,7 +548,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: context.palette.surface,
+        backgroundColor: dialogContext.palette.elevated,
         title: const Text('Remove the discount?', style: AppTypography.title),
         content: Text(
             '${amount != null ? '${formatRupeesCompact(amount)} off' : 'The discount'}'
@@ -562,8 +562,8 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Remove discount',
-                style: TextStyle(color: AppColors.danger)),
+            child: Text('Remove discount',
+                style: TextStyle(color: dialogContext.palette.dangerText)),
           ),
         ],
       ),
@@ -781,7 +781,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                                     ? Icons.person
                                     : Icons.person_add_outlined,
                                 color: _hasLinkedCustomer(order)
-                                    ? AppColors.terra600
+                                    ? context.palette.terraText
                                     : context.palette.ink70,
                                 size: 20,
                               ),
@@ -807,33 +807,36 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                       ],
                       if (_billGenerated) ...[
                         AppCard(
-                          background: AppColors.success.withValues(alpha: 0.06),
+                          background: context.palette.successBg
+                              .withValues(alpha: 0.65),
                           border: Border.all(
-                              color: AppColors.success.withValues(alpha: 0.3)),
+                              color: context.palette.successText
+                                  .withValues(alpha: 0.35)),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
                                 children: [
-                                  const Icon(Icons.receipt_long_outlined,
-                                      color: AppColors.success, size: 18),
+                                  Icon(Icons.receipt_long_outlined,
+                                      color: context.palette.successText,
+                                      size: 18),
                                   const SizedBox(width: 8),
                                   Text('Bill Details',
-                                      style: AppTypography.title
-                                          .copyWith(color: AppColors.success)),
+                                      style: AppTypography.title.copyWith(
+                                          color: context.palette.successText)),
                                   const Spacer(),
                                   if (_billNumber != null)
                                     Container(
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 8, vertical: 3),
                                       decoration: BoxDecoration(
-                                        color: AppColors.success
-                                            .withValues(alpha: 0.14),
+                                        color: context.palette.successBg,
                                         borderRadius: BorderRadius.circular(6),
                                       ),
                                       child: Text(_billNumber!,
                                           style: AppTypography.micro.copyWith(
-                                              color: AppColors.success,
+                                              color:
+                                                  context.palette.successText,
                                               letterSpacing: 0.6)),
                                     ),
                                 ],
@@ -855,14 +858,16 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                                     Text(
                                         'Discount${_discountLabel != null ? ' ($_discountLabel)' : ''}',
                                         style: AppTypography.bodyMd.copyWith(
-                                            color: AppColors.success)),
+                                            color:
+                                                context.palette.successText)),
                                     // The ✕ the desk shows on its discount line.
                                     if (flags.discounts && !_paymentCollected)
                                       IconButton(
                                         tooltip: 'Remove discount',
                                         onPressed: () => _removeDiscount(order),
-                                        icon: const Icon(Icons.cancel_outlined,
-                                            size: 18, color: AppColors.success),
+                                        icon: Icon(Icons.cancel_outlined,
+                                            size: 18,
+                                            color: context.palette.successText),
                                         visualDensity: VisualDensity.compact,
                                         padding: EdgeInsets.zero,
                                         constraints: const BoxConstraints(
@@ -872,7 +877,8 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                                     Text(
                                         '-${formatRupeesCompact(_discountAmount!)}',
                                         style: AppTypography.bodyMd.copyWith(
-                                            color: AppColors.success)),
+                                            color:
+                                                context.palette.successText)),
                                   ],
                                 ),
                               ],
@@ -920,20 +926,21 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 10, vertical: 6),
                                   decoration: BoxDecoration(
-                                    color: AppColors.success
-                                        .withValues(alpha: 0.14),
+                                    color: context.palette.successBg,
                                     borderRadius:
                                         const BorderRadius.all(AppRadii.xs),
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      const Icon(Icons.check_circle,
-                                          color: AppColors.success, size: 16),
+                                      Icon(Icons.check_circle,
+                                          color: context.palette.successText,
+                                          size: 16),
                                       const SizedBox(width: 6),
                                       Text('PAID',
                                           style: AppTypography.micro.copyWith(
-                                              color: AppColors.success,
+                                              color:
+                                                  context.palette.successText,
                                               letterSpacing: 0.8)),
                                     ],
                                   ),
@@ -953,12 +960,12 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                                 width: 28,
                                 height: 28,
                                 decoration: BoxDecoration(
-                                  color: AppColors.terra500
-                                      .withValues(alpha: 0.10),
+                                  color: context.palette.terraSoft,
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Icon(_kitchenIcon(entry.key),
-                                    size: 14, color: AppColors.terra600),
+                                    size: 14,
+                                    color: context.palette.onTerraSoft),
                               ),
                               const SizedBox(width: 10),
                               Text(_kitchenLabel(entry.key).toUpperCase(),
@@ -1265,11 +1272,20 @@ class _StatusBadge extends StatelessWidget {
   final OrderStatus status;
   const _StatusBadge({required this.status});
 
-  Color get _color => switch (status) {
-        OrderStatus.sent => AppColors.success,
-        OrderStatus.modified => AppColors.warn,
-        OrderStatus.cancelled => AppColors.danger,
-        OrderStatus.paid => AppColors.teal,
+  (Color, Color) _tint(BuildContext context) => switch (status) {
+        OrderStatus.sent => (
+            context.palette.successBg,
+            context.palette.successText
+          ),
+        OrderStatus.modified => (
+            context.palette.warnBg,
+            context.palette.warnText
+          ),
+        OrderStatus.cancelled => (
+            context.palette.dangerBg,
+            context.palette.dangerText
+          ),
+        OrderStatus.paid => (context.palette.paidBg, context.palette.paidText),
       };
 
   String get _label => switch (status) {
@@ -1281,15 +1297,16 @@ class _StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final (bg, fg) = _tint(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: _color.withValues(alpha: 0.14),
+        color: bg,
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(_label,
           style: AppTypography.micro.copyWith(
-            color: _color,
+            color: fg,
             letterSpacing: 0.8,
           )),
     );

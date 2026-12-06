@@ -25,6 +25,8 @@ import '../models/server_models.dart';
 import '../motion/motion.dart';
 import '../theme/tokens.dart';
 import '../utils/ack_message.dart';
+import '../utils/pax_helper.dart';
+import '../widgets/customer_count_sheet.dart';
 import '../widgets/app_card.dart';
 import '../widgets/area_hidden_sheet.dart';
 import '../widgets/app_surface.dart';
@@ -94,6 +96,40 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
     if ((p - _scrollCollapse.value).abs() > 0.003) {
       _scrollCollapse.value = p;
     }
+  }
+
+  Future<void> _editBuilderPax({
+    required int currentPax,
+    required RestaurantTable? table,
+    required String? existingOrderId,
+  }) async {
+    final targetTable = table ??
+        RestaurantTable(
+          id: widget.tableId,
+          serverId: widget.tableId,
+          seats: 4,
+          floor: '',
+          state: TableState.free,
+        );
+    if (existingOrderId != null) {
+      await editLiveOrderPax(
+        context,
+        ref,
+        table: targetTable,
+        orderId: existingOrderId,
+        currentCount: currentPax,
+      );
+      return;
+    }
+    final chosen = await CustomerCountSheet.show(
+      context,
+      targetTable,
+      initialCount: currentPax,
+      title: 'Guest count (PAX)',
+      confirmLabel: 'Apply PAX',
+    );
+    if (chosen == null || !mounted) return;
+    setDraftPax(ref, widget.tableId, chosen);
   }
 
   void _resetMenuScroll() {
@@ -256,9 +292,8 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
     setState(() => _isSaving = true);
 
     final socketService = ref.read(socketServiceProvider);
-    final notes = ref.read(flagsProvider).orderNotes
-        ? ref.read(orderNotesProvider)
-        : '';
+    final notes =
+        ref.read(flagsProvider).orderNotes ? ref.read(orderNotesProvider) : '';
     final items = ref
         .read(cartProvider)
         .map((l) => <String, dynamic>{
@@ -277,6 +312,9 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
 
     final existingOrderId = _activeOrderIdForSlot();
     final isUpdate = existingOrderId != null && items.isNotEmpty;
+    final flags = ref.read(flagsProvider);
+    final draftPax =
+        ref.read(draftPaxByTableProvider)[widget.tableId] ?? kMinPaxCount;
     final response = await socketService.emitAck(
       isUpdate ? 'order:update' : 'order:create',
       <String, dynamic>{
@@ -292,6 +330,7 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
           'items': items,
           'notes': notes,
           'order_type': widget.isRoom ? 'room' : 'dine_in',
+          if (flags.tablePax && !widget.isRoom) 'persons_count': draftPax,
         },
       },
     );
@@ -307,6 +346,7 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
       return;
     }
 
+    clearDraftPax(ref, widget.tableId);
     ref.read(syncServiceProvider).applyOrderAck(response, includeHistory: true);
     ref.read(cartProvider.notifier).clear();
     ref.read(orderNotesProvider.notifier).state = '';
@@ -318,6 +358,9 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
   }
 
   void _leaveOrder() {
+    if (!widget.isRoom && !_isCounter) {
+      clearDraftPax(ref, widget.tableId);
+    }
     if (context.canPop()) {
       context.pop();
     } else {
@@ -794,6 +837,14 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
             (l) => l.where((r) => r.serverId == widget.tableId).firstOrNull))
         : null;
     final runningOrder = _runningOrder();
+    final draftPaxByTable = ref.watch(draftPaxByTableProvider);
+    final currentPax = effectiveTablePax(
+      tablePaxEnabled: flags.tablePax,
+      draftPaxByTable: draftPaxByTable,
+      tableId: widget.tableId,
+      orderPersonsCount: runningOrder?.personsCount,
+      tableCoverCount: table?.coverCount,
+    );
     final tableDisplay = widget.isRoom
         ? (room?.id ?? widget.tableId)
         : (table?.id ?? widget.tableId);
@@ -807,7 +858,7 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
           : 'New order';
     } else if (table != null) {
       final guests =
-          table.coverCount != null ? ' · ${table.coverCount} guests' : '';
+          flags.tablePax && currentPax > 0 ? ' · $currentPax PAX' : '';
       switch (table.state) {
         case TableState.mine:
           final myFirstName = (opName ?? 'You').split(' ').first;
@@ -925,15 +976,37 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                _isCounter
-                                    ? 'Counter'
-                                    : widget.isRoom
-                                        ? 'Room $tableDisplay'
-                                        : 'Table $tableDisplay',
-                                style: AppTypography.tableName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      _isCounter
+                                          ? 'Counter'
+                                          : widget.isRoom
+                                              ? 'Room $tableDisplay'
+                                              : 'Table $tableDisplay',
+                                      style: AppTypography.tableName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (!_isCounter &&
+                                      !widget.isRoom &&
+                                      flags.tablePax) ...[
+                                    const SizedBox(width: 8),
+                                    _BuilderPaxPill(
+                                      count: currentPax,
+                                      editable:
+                                          flags.tablePaxEdit && !_readOnly,
+                                      onTap: () => _editBuilderPax(
+                                        currentPax: currentPax,
+                                        table: table,
+                                        existingOrderId:
+                                            _activeOrderIdForSlot(),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                               if (_isCounter)
                                 const Padding(
@@ -1597,8 +1670,7 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
                                                       ? null
                                                       : () =>
                                                           _openExistingOrNewItemSheet(
-                                                              context,
-                                                              menuItem,
+                                                              context, menuItem,
                                                               autoFocusNote:
                                                                   false),
                                                   onTap: () {
@@ -1910,8 +1982,9 @@ class _OrderBuilderScreenState extends ConsumerState<OrderBuilderScreen> {
                       onEditOrderNote: (!_readOnly && flags.orderNotes)
                           ? _showNotesDialog
                           : null,
-                      onNoteAllItems:
-                          (!_readOnly && !cartIsEmpty) ? _showAllItemsNoteDialog : null,
+                      onNoteAllItems: (!_readOnly && !cartIsEmpty)
+                          ? _showAllItemsNoteDialog
+                          : null,
                     ),
                   ),
                 ],
@@ -2011,9 +2084,8 @@ class _OrderNoteRow extends StatelessWidget {
                   : Colors.white.withValues(alpha: 0.5),
           borderRadius: const BorderRadius.all(AppRadii.sm),
           border: Border.all(
-            color: hasNote
-                ? context.palette.terraBorder
-                : context.palette.ink10,
+            color:
+                hasNote ? context.palette.terraBorder : context.palette.ink10,
           ),
         ),
         child: Row(
@@ -2021,9 +2093,8 @@ class _OrderNoteRow extends StatelessWidget {
             Icon(
               hasNote ? Icons.notes : Icons.add_comment_outlined,
               size: 15,
-              color: hasNote
-                  ? context.palette.onTerraSoft
-                  : context.palette.ink30,
+              color:
+                  hasNote ? context.palette.onTerraSoft : context.palette.ink30,
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -2908,25 +2979,28 @@ class _OrderSideRail extends ConsumerWidget {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         l.item.name,
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
-                                        style: AppTypography.caption
-                                            .copyWith(fontWeight: FontWeight.w600),
+                                        style: AppTypography.caption.copyWith(
+                                            fontWeight: FontWeight.w600),
                                       ),
-                                      if (l.itemNote.isNotEmpty || l.mods.isNotEmpty)
+                                      if (l.itemNote.isNotEmpty ||
+                                          l.mods.isNotEmpty)
                                         Text(
                                           [
                                             ...l.mods,
-                                            if (l.itemNote.isNotEmpty) l.itemNote,
+                                            if (l.itemNote.isNotEmpty)
+                                              l.itemNote,
                                           ].join(' · '),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: AppTypography.micro
-                                              .copyWith(color: palette.terraText),
+                                          style: AppTypography.micro.copyWith(
+                                              color: palette.terraText),
                                         ),
                                     ],
                                   ),
@@ -3299,5 +3373,46 @@ class _QuickRepeatBar extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+class _BuilderPaxPill extends StatelessWidget {
+  final int count;
+  final bool editable;
+  final VoidCallback onTap;
+
+  const _BuilderPaxPill({
+    required this.count,
+    required this.editable,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pill = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: context.palette.terraSoft,
+        borderRadius: const BorderRadius.all(AppRadii.pill),
+        border: Border.all(color: context.palette.terraBorder),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.people_outline,
+              size: 12, color: context.palette.onTerraSoft),
+          const SizedBox(width: 4),
+          Text(
+            '$count PAX',
+            style: AppTypography.micro.copyWith(
+              color: context.palette.onTerraSoft,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+    if (!editable) return pill;
+    return GestureDetector(onTap: onTap, child: pill);
   }
 }

@@ -17,6 +17,7 @@ import '../services/pin_guard.dart';
 import '../theme/tokens.dart';
 import '../services/app_messenger.dart';
 import '../utils/ack_message.dart';
+import '../utils/pax_helper.dart';
 import '../utils/print_bill_result.dart';
 import '../utils/socket_helpers.dart';
 import '../widgets/app_card.dart';
@@ -123,6 +124,28 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     await ref
         .read(customerLinkServiceProvider)
         .pickAndLinkCustomer(context, orderId: order.orderId);
+  }
+
+  Future<void> _editPax(HistoryOrder order) async {
+    final matched = ref
+        .read(tablesProvider)
+        .where((t) => t.id == order.tableId || t.serverId == order.tableId)
+        .firstOrNull;
+    final table = matched ??
+        RestaurantTable(
+          id: order.tableId.isNotEmpty ? order.tableId : 'Table',
+          serverId: order.tableId,
+          seats: 4,
+          floor: '',
+          state: TableState.mine,
+        );
+    await editLiveOrderPax(
+      context,
+      ref,
+      table: table,
+      orderId: order.orderId,
+      currentCount: order.personsCount ?? kMinPaxCount,
+    );
   }
 
   static String _kitchenLabel(String key) => switch (key) {
@@ -769,6 +792,45 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                         ),
                       ),
                       const SizedBox(height: 16),
+                      if (flags.tablePax &&
+                          order.orderType != 'takeaway' &&
+                          order.orderType != 'room' &&
+                          (order.orderType == 'dine_in' ||
+                              (order.tokenLabel == null &&
+                                  (order.personsCount ?? 0) > 0))) ...[
+                        Builder(builder: (_) {
+                          final canEditPax = flags.tablePaxEdit &&
+                              order.status != OrderStatus.cancelled;
+                          final paxCount = (order.personsCount != null &&
+                                  order.personsCount! > 0)
+                              ? order.personsCount!
+                              : 1;
+                          return AppCard(
+                            onTap: canEditPax ? () => _editPax(order) : null,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.people_outline,
+                                  color: context.palette.terraText,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'Guest Count · $paxCount PAX',
+                                    style: AppTypography.bodyMd
+                                        .copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                                if (canEditPax)
+                                  Icon(Icons.chevron_right,
+                                      color: context.palette.ink30, size: 18),
+                              ],
+                            ),
+                          );
+                        }),
+                        const SizedBox(height: 12),
+                      ],
                       // Changing the customer needs its own permission on the
                       // desk (customer:link_order), not just the module.
                       if (flags.customers && flags.customerLink) ...[
@@ -807,8 +869,8 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                       ],
                       if (_billGenerated) ...[
                         AppCard(
-                          background: context.palette.successBg
-                              .withValues(alpha: 0.65),
+                          background:
+                              context.palette.successBg.withValues(alpha: 0.65),
                           border: Border.all(
                               color: context.palette.successText
                                   .withValues(alpha: 0.35)),

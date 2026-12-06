@@ -303,7 +303,8 @@ void main() {
       expect(prompts, 2);
     });
 
-    test('flush triggers reprompt after reprompt duration has elapsed', () async {
+    test('flush triggers reprompt after reprompt duration has elapsed',
+        () async {
       var now = DateTime(2026, 11, 21, 10, 0, 0);
       final testKots = KotQueueService(now: () => now);
       final testOrders = OfflineOrderQueueService(testKots, now: () => now);
@@ -664,6 +665,24 @@ void main() {
       await worker.kick();
       expect(sent, isEmpty);
       expect(await orders.pendingCount(), 1);
+    });
+
+    test('queued takeaway order without tableId leaves pendingTableIds empty',
+        () async {
+      await orders.submitOrder(
+        socket,
+        orderEvent: 'order:create',
+        orderPayload: <String, dynamic>{
+          'order_type': 'takeaway',
+          'items': <Object>[],
+        },
+        orderRequestId: 'req-takeaway',
+        kotRequestId: 'req-takeaway-kot',
+        tableId: null,
+      );
+
+      expect(await orders.pendingCount(), 1);
+      expect(await orders.pendingTableIds(), isEmpty);
     });
   });
 }

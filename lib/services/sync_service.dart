@@ -1548,6 +1548,7 @@ class SyncService {
       state: tableState,
       joinedOperatorIds: st.operatorIds,
       joinedOperatorNames: st.operatorNames,
+      coverCount: st.activeOrderId == null ? null : st.personsCount,
       bill: st.activeOrderId == null ? null : (st.orderTotal ?? Money.zero),
       note: st.reservationCustomer,
       activeOrderId: st.activeOrderId,
@@ -1632,6 +1633,8 @@ class SyncService {
       tokenLabel: token?.label,
       tokenStatus: token?.status,
       fulfillmentType: so.fulfillmentType,
+      orderType: so.orderType,
+      personsCount: so.personsCount,
     );
   }
 
@@ -1739,6 +1742,7 @@ class SyncService {
       activeBillCount: markBilled
           ? (current.activeBillCount > 0 ? current.activeBillCount : 1)
           : current.activeBillCount,
+      coverCount: order.personsCount ?? current.coverCount,
       orderItemCount: order.itemCount,
       // Deliberately NOT `bill: order.total`. ServerOrder.total (wire field
       // `total`) is the order's own subtotal; RestaurantTable.bill must hold

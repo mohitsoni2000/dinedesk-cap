@@ -20,6 +20,7 @@ class ServerTable {
   final int orderItemCount;
   final int oldestKotMinutes;
   final int kotCount;
+  final int? personsCount;
 
   final DateTime? occupiedSince;
 
@@ -41,6 +42,7 @@ class ServerTable {
     this.orderItemCount = 0,
     this.oldestKotMinutes = 0,
     this.kotCount = 0,
+    this.personsCount,
     this.occupiedSince,
     this.operatorIds = const <String>[],
     this.operatorNames = const <String>[],
@@ -75,6 +77,7 @@ class ServerTable {
       orderItemCount: intOr(m, 'order_item_count', 0),
       oldestKotMinutes: intOr(m, 'oldest_kot_minutes', 0),
       kotCount: intOr(m, 'kot_count', 0),
+      personsCount: optionalInt(m, 'persons_count'),
       occupiedSince: _parseUtc(optionalString(m, 'occupied_since')),
       operatorIds: ids,
       operatorNames: names,
@@ -177,6 +180,8 @@ class ServerOrder {
   /// desk that does not send it.
   final String? orderType;
 
+  final int? personsCount;
+
   /// Takeaway or standing, for a counter order; null otherwise.
   final FulfillmentType? fulfillmentType;
 
@@ -213,6 +218,7 @@ class ServerOrder {
     this.customerId,
     this.customerName,
     this.orderType,
+    this.personsCount,
     this.fulfillmentType,
     this.token,
     this.raw,
@@ -250,6 +256,7 @@ class ServerOrder {
       customerId: optionalString(m, 'customer_id'),
       customerName: optionalString(m, 'customer_name'),
       orderType: optionalString(m, 'order_type'),
+      personsCount: optionalInt(m, 'persons_count'),
       fulfillmentType: FulfillmentType.fromWire(m['fulfillment_type']),
       token: TokenInfo.fromOrderMap(m),
       raw: m,

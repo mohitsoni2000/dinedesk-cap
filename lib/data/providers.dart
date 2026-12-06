@@ -542,6 +542,8 @@ class HistoryOrder {
   final String? tokenLabel;
   final TokenStatus? tokenStatus;
   final FulfillmentType? fulfillmentType;
+  final String? orderType;
+  final int? personsCount;
   const HistoryOrder({
     required this.id,
     required this.orderId,
@@ -559,12 +561,15 @@ class HistoryOrder {
     this.tokenLabel,
     this.tokenStatus,
     this.fulfillmentType,
+    this.orderType,
+    this.personsCount,
   });
 
   HistoryOrder copyWith({
     OrderStatus? status,
     Object? customerId = _absent,
     Object? customerName = _absent,
+    Object? personsCount = _absent,
   }) =>
       HistoryOrder(
         id: id,
@@ -586,6 +591,9 @@ class HistoryOrder {
         tokenLabel: tokenLabel,
         tokenStatus: tokenStatus,
         fulfillmentType: fulfillmentType,
+        orderType: orderType,
+        personsCount:
+            personsCount == _absent ? this.personsCount : personsCount as int?,
       );
 }
 
@@ -662,11 +670,8 @@ String mergeCartNote(String existing, String addition) {
   final extra = addition.trim();
   if (extra.isEmpty) return base;
   if (base.isEmpty) return extra;
-  final parts = base
-      .split(',')
-      .map((s) => s.trim())
-      .where((s) => s.isNotEmpty)
-      .toList();
+  final parts =
+      base.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
   for (final part
       in extra.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty)) {
     if (!parts.contains(part)) parts.add(part);
@@ -969,6 +974,9 @@ final itemCartQtyProvider = Provider.family<int, String>((ref, itemId) {
   }));
 });
 
+final draftPaxByTableProvider =
+    StateProvider<Map<String, int>>((_) => const <String, int>{});
+
 final customerNameByOrderIdProvider = Provider<Map<String, String>>((ref) {
   final history = ref.watch(historyProvider);
   final names = <String, String>{};
@@ -1078,8 +1086,7 @@ final connectionSupervisorProvider = Provider<ConnectionSupervisor>((ref) {
 
 /// The link monitor's current verdict (healthy / suspect / dead). Written only
 /// by [ConnectionSupervisor]; the banner reads it to show "Weak connection".
-final linkHealthProvider =
-    StateProvider<LinkHealth>((_) => LinkHealth.healthy);
+final linkHealthProvider = StateProvider<LinkHealth>((_) => LinkHealth.healthy);
 
 /// Pins sockets to Wi-Fi (Android) and reports network changes. Overridden with
 /// a fake in tests; the no-op on iOS.

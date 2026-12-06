@@ -100,6 +100,11 @@ class FeatureFlags {
   final bool ticketIssue;
   final bool ticketCheckin;
 
+  /// Table guest count (PAX) capture, optional enforcement, and edit right.
+  final bool tablePax;
+  final bool tablePaxRequired;
+  final bool tablePaxEdit;
+
   const FeatureFlags({
     this.discounts = false,
     this.complimentary = false,
@@ -194,6 +199,9 @@ class FeatureFlags {
     this.entryTickets = false,
     this.ticketIssue = false,
     this.ticketCheckin = false,
+    this.tablePax = false,
+    this.tablePaxRequired = false,
+    this.tablePaxEdit = false,
   });
 
   /// Whether this user may work the gate: issue tickets, check guests in, or
@@ -329,6 +337,9 @@ class FeatureFlags {
       entryTickets: flag('flag_entry_tickets'),
       ticketIssue: flag('flag_ticket_issue'),
       ticketCheckin: flag('flag_ticket_checkin'),
+      tablePax: flag('flag_table_pax'),
+      tablePaxRequired: flag('flag_table_pax_required'),
+      tablePaxEdit: flag('flag_table_pax_edit'),
     );
   }
 }

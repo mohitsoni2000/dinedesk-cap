@@ -19,10 +19,12 @@ import '../theme/tokens.dart';
 import '../widgets/app_surface.dart';
 import '../widgets/page_content_clamp.dart';
 import '../widgets/dynamic_toast.dart';
+import '../widgets/customer_count_sheet.dart';
 import '../widgets/table_merge_sheet.dart';
 import '../widgets/table_shift_sheet.dart';
 import '../services/offline_guard.dart';
 import '../utils/ack_message.dart';
+import '../utils/pax_helper.dart';
 
 class TablesScreen extends ConsumerStatefulWidget {
   const TablesScreen({super.key});
@@ -164,6 +166,22 @@ class _TablesScreenState extends ConsumerState<TablesScreen>
       return;
     }
 
+    final flags = ref.read(flagsProvider);
+    if (intent.action == TableOpenAction.createDraft &&
+        flags.tablePax &&
+        flags.tablePaxEdit &&
+        flags.tablePaxRequired &&
+        !ref.read(draftPaxByTableProvider).containsKey(t.serverId)) {
+      final chosen = await CustomerCountSheet.show(
+        context,
+        t,
+        title: 'How many guests?',
+        confirmLabel: 'Start order',
+      );
+      if (chosen == null || !mounted) return;
+      setDraftPax(ref, t.serverId, chosen);
+    }
+
     ref.read(feedbackServiceProvider).fire(const FeedbackMedium());
     ref.read(recentTablesProvider.notifier).record(t.serverId);
     final prevTable = ref.read(selectedTableIdProvider);
@@ -287,8 +305,8 @@ class _TablesScreenState extends ConsumerState<TablesScreen>
                 ),
                 if (t.activeOrderId != null)
                   ListTile(
-                    leading: Icon(Icons.print_outlined,
-                        color: ctx.palette.warnText),
+                    leading:
+                        Icon(Icons.print_outlined, color: ctx.palette.warnText),
                     title: const Text('Print Bill / Summary',
                         style: AppTypography.bodyMd),
                     subtitle: const Text('Print on desktop thermal printer',
@@ -296,6 +314,27 @@ class _TablesScreenState extends ConsumerState<TablesScreen>
                     onTap: () {
                       Navigator.of(ctx).pop();
                       _printTableSummary(t.activeOrderId!);
+                    },
+                  ),
+                if (flags.tablePax &&
+                    flags.tablePaxEdit &&
+                    t.activeOrderId != null)
+                  ListTile(
+                    leading: Icon(Icons.people_outline,
+                        color: ctx.palette.terraText),
+                    title: Text(
+                      'Edit PAX (${t.coverCount ?? 1})',
+                      style: AppTypography.bodyMd,
+                    ),
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      unawaited(editLiveOrderPax(
+                        context,
+                        ref,
+                        table: t,
+                        orderId: t.activeOrderId!,
+                        currentCount: t.coverCount ?? 1,
+                      ));
                     },
                   ),
                 ListTile(
@@ -1040,11 +1079,14 @@ _StatusTag _statusTagFor(
 Color _tagAccent(_StatusTag tag) {
   switch (tag) {
     case _StatusTag.orderOpen:
-      return const Color(0xFF475569); // slate — matches desk's is-noorder (>= 4.5:1 AA with white)
+      return const Color(
+          0xFF475569); // slate — matches desk's is-noorder (>= 4.5:1 AA with white)
     case _StatusTag.eating:
-      return const Color(0xFFB45309); // deep amber — passes AA (5.02:1) with white text
+      return const Color(
+          0xFFB45309); // deep amber — passes AA (5.02:1) with white text
     case _StatusTag.bill:
-      return const Color(0xFF2563EB); // matches desk's is-bill (--info, 5.17:1 AA with white)
+      return const Color(
+          0xFF2563EB); // matches desk's is-bill (--info, 5.17:1 AA with white)
     case _StatusTag.free:
     case _StatusTag.dirty:
     case _StatusTag.reserved:
@@ -1088,9 +1130,7 @@ Color _pillFg(BuildContext context, _StatusTag tag) {
 Color _ringColor(BuildContext context, _StatusTag tag) {
   switch (tag) {
     case _StatusTag.orderOpen:
-      return context.palette.isDark
-          ? const Color(0xFF94A3B8)
-          : _tagAccent(tag);
+      return context.palette.isDark ? const Color(0xFF94A3B8) : _tagAccent(tag);
     case _StatusTag.eating:
       return context.palette.warnText;
     case _StatusTag.bill:
@@ -1268,8 +1308,8 @@ class _FloorTag extends StatelessWidget {
       child: Text(floor,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: AppTypography.pill
-              .copyWith(color: context.palette.onTerraSoft)),
+          style:
+              AppTypography.pill.copyWith(color: context.palette.onTerraSoft)),
     );
   }
 }
@@ -1474,6 +1514,7 @@ class _TableCard extends ConsumerWidget {
         readyTableIdsProvider.select((ids) => ids.contains(table.serverId)));
     final isQueued = ref.watch(
         pendingTableIdsProvider.select((ids) => ids.contains(table.serverId)));
+    final showPax = ref.watch(flagsProvider.select((f) => f.tablePax));
     final isMine = table.state == TableState.mine;
     final tag =
         _statusTagFor(table.state, table.orderItemCount, table.activeBillCount);
@@ -1593,12 +1634,14 @@ class _TableCard extends ConsumerWidget {
                       Text('${table.seats}',
                           style: AppTypography.caption
                               .copyWith(color: context.palette.ink50)),
-                      if (table.coverCount != null) ...[
+                      if (showPax &&
+                          table.coverCount != null &&
+                          table.coverCount! > 0) ...[
                         const SizedBox(width: 8),
                         Icon(Icons.people_outline,
                             size: 12, color: context.palette.ink50),
                         const SizedBox(width: 3),
-                        Text('${table.coverCount}',
+                        Text('${table.coverCount} PAX',
                             style: AppTypography.caption
                                 .copyWith(color: context.palette.ink50)),
                       ],

@@ -21,9 +21,11 @@ import '../theme/tokens.dart';
 import '../services/app_messenger.dart';
 import '../utils/print_bill_result.dart';
 import '../utils/ack_message.dart';
+import '../utils/pax_helper.dart';
 import '../utils/request_id.dart';
 import '../widgets/app_card.dart';
 import '../widgets/cart_row.dart';
+import '../widgets/customer_count_sheet.dart';
 import '../widgets/item_detail_sheet.dart';
 import '../widgets/note_tag_chips.dart';
 import '../widgets/quick_action_tile.dart';
@@ -57,6 +59,18 @@ List<Map<String, dynamic>> previewTotalsItems(List<CartLine> cart) => cart
           'total_price': l.lineTotal.toWire(),
         })
     .toList();
+
+/// Returns the floor slot ID tracked by [OfflineOrderQueueService] for the
+/// pending-table badge. Table orders toggled to Takeaway carry no table slot
+/// in their payload, so passing [widget.tableId] would falsely mark that table
+/// as having a queued dine-in order while offline.
+@visibleForTesting
+String? offlineQueueSlotId({
+  required bool isRoom,
+  required bool isTakeaway,
+  required String? slotId,
+}) =>
+    (!isRoom && isTakeaway) ? null : slotId;
 
 enum _OrderType { dineIn, takeaway }
 
@@ -164,6 +178,41 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
 
   Map<String, dynamic>? _serverTotals;
   Timer? _totalsDebounce;
+
+  Future<void> _editReviewPax(
+    int currentPax,
+    RestaurantTable? table,
+    String? existingOrderId,
+  ) async {
+    final targetTable = table ??
+        RestaurantTable(
+          id: widget.tableId,
+          serverId: widget.tableId,
+          seats: 4,
+          floor: '',
+          state: TableState.free,
+        );
+    if (existingOrderId != null) {
+      final ok = await editLiveOrderPax(
+        context,
+        ref,
+        table: targetTable,
+        orderId: existingOrderId,
+        currentCount: currentPax,
+      );
+      if (ok && mounted) setState(() {});
+      return;
+    }
+    final chosen = await CustomerCountSheet.show(
+      context,
+      targetTable,
+      initialCount: currentPax,
+      title: 'Guest count (PAX)',
+      confirmLabel: 'Apply PAX',
+    );
+    if (chosen == null || !mounted) return;
+    setDraftPax(ref, widget.tableId, chosen);
+  }
 
   Future<void> _editCustomer() async {
     final current = _customer;
@@ -298,6 +347,9 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
   }) {
     final socketService = ref.read(socketServiceProvider);
     final existingOrderId = _activeOrderIdForTable();
+    final flags = ref.read(flagsProvider);
+    final draftPax =
+        ref.read(draftPaxByTableProvider)[widget.tableId] ?? kMinPaxCount;
     final requestId = _pendingOrderRequestId ??= newRequestId();
     if (existingOrderId != null && items.isNotEmpty) {
       return socketService
@@ -318,6 +370,8 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
       'order_type': widget.isRoom
           ? 'room'
           : (_orderType == _OrderType.dineIn ? 'dine_in' : 'takeaway'),
+      if (!widget.isRoom && _orderType == _OrderType.dineIn && flags.tablePax)
+        'persons_count': draftPax,
       if (_customer != null && _customer!['id'] != null)
         'customer_id': _customer!['id'],
       'client_request_id': requestId,
@@ -326,6 +380,7 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
 
   void _afterKotSent(
       SocketService socketService, String orderId, bool printKot) {
+    clearDraftPax(ref, widget.tableId);
     String liveName = widget.tableId;
     for (final t in ref.read(tablesProvider)) {
       if (t.serverId == widget.tableId) {
@@ -384,6 +439,7 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
       ref
           .read(syncServiceProvider)
           .applyOrderAck(orderResponse, includeHistory: true);
+      clearDraftPax(ref, widget.tableId);
 
       orderId = _orderIdFromResponse(orderResponse, fallback: fallbackOrderId);
       if (orderId == null || orderId.isEmpty) {
@@ -451,6 +507,9 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
       // waiter keeps working instead of watching a spinner or an error.
       final items = _itemsPayload(cart);
       final existingOrderId = _activeOrderIdForTable();
+      final flags = ref.read(flagsProvider);
+      final draftPax =
+          ref.read(draftPaxByTableProvider)[widget.tableId] ?? kMinPaxCount;
       final orderRequestId = _pendingOrderRequestId ??= newRequestId();
       final kotRequestId = _pendingKotRequestId ??= newRequestId();
       final useUpdate = existingOrderId != null && items.isNotEmpty;
@@ -470,6 +529,10 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
               'order_type': widget.isRoom
                   ? 'room'
                   : (_orderType == _OrderType.dineIn ? 'dine_in' : 'takeaway'),
+              if (!widget.isRoom &&
+                  _orderType == _OrderType.dineIn &&
+                  flags.tablePax)
+                'persons_count': draftPax,
               if (_customer != null && _customer!['id'] != null)
                 'customer_id': _customer!['id'],
             };
@@ -483,7 +546,11 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
               orderPayload: orderPayload,
               orderRequestId: orderRequestId,
               kotRequestId: kotRequestId,
-              tableId: widget.tableId,
+              tableId: offlineQueueSlotId(
+                isRoom: widget.isRoom,
+                isTakeaway: _orderType == _OrderType.takeaway,
+                slotId: widget.tableId,
+              ),
               beforeQueue: printKot ? _directPrintHook(cart) : null,
               printKot: printKot,
             );
@@ -496,6 +563,7 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
       }
 
       if (submitResult.isQueued) {
+        clearDraftPax(ref, widget.tableId);
         _pendingOrderRequestId = null;
         _pendingKotRequestId = null;
         return _OrderFlowStepResult(
@@ -639,10 +707,8 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
 
     // The screen moves on before the desk answers; a refused or unconfirmed
     // print still has to reach the waiter.
-    requestBillPrints(
-        socketService,
-        [for (final bill in bills) bill['id'].toString()],
-        showAppToast);
+    requestBillPrints(socketService,
+        [for (final bill in bills) bill['id'].toString()], showAppToast);
     return const _OrderFlowStepResult();
   }
 
@@ -801,6 +867,7 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
       ref
           .read(syncServiceProvider)
           .applyOrderAck(orderResponse, includeHistory: true);
+      clearDraftPax(ref, widget.tableId);
 
       final orderId = _orderIdFromResponse(
         orderResponse,
@@ -1217,7 +1284,8 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
             leadingIcon: Icons.restaurant_menu,
             onPressed: _submit,
           ),
-          if (flags.canHold(billed: billAlreadyGenerated) || flags.directKot) ...[
+          if (flags.canHold(billed: billAlreadyGenerated) ||
+              flags.directKot) ...[
             const SizedBox(height: 8),
             Row(
               children: [
@@ -1408,6 +1476,66 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
                             AppSpacing.lg + context.sheetBottomInset,
                           ),
                           children: [
+                            if (flags.tablePax &&
+                                !widget.isRoom &&
+                                _orderType == _OrderType.dineIn) ...[
+                              const SizedBox(height: 12),
+                              Builder(builder: (_) {
+                                final existingId = _activeOrderIdForTable();
+                                final table = ref
+                                    .watch(tablesProvider)
+                                    .where((t) => t.serverId == widget.tableId)
+                                    .firstOrNull;
+                                final activeOrder = existingId == null
+                                    ? null
+                                    : ref
+                                        .watch(activeOrdersProvider)
+                                        .where((o) => o.id == existingId)
+                                        .firstOrNull;
+                                final draftPax =
+                                    ref.watch(draftPaxByTableProvider);
+                                final paxCount = effectiveTablePax(
+                                  tablePaxEnabled: flags.tablePax,
+                                  draftPaxByTable: draftPax,
+                                  tableId: widget.tableId,
+                                  orderPersonsCount: activeOrder?.personsCount,
+                                  tableCoverCount: table?.coverCount,
+                                );
+                                return AppCard(
+                                  onTap: flags.tablePaxEdit
+                                      ? () => _editReviewPax(
+                                            paxCount,
+                                            table,
+                                            existingId,
+                                          )
+                                      : null,
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.people_outline,
+                                        color: context.palette.terraText,
+                                        size: 20,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          'Guest Count · $paxCount PAX',
+                                          style: AppTypography.bodyMd.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                      if (flags.tablePaxEdit)
+                                        Icon(
+                                          Icons.chevron_right,
+                                          color: context.palette.ink30,
+                                          size: 20,
+                                        ),
+                                    ],
+                                  ),
+                                );
+                              }),
+                            ],
                             if (flags.customers && flags.customerLink) ...[
                               const SizedBox(height: 12),
                               AppCard(
@@ -1669,8 +1797,7 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
                                         },
                                         icon: const Icon(Icons.done_all,
                                             size: 15),
-                                        label:
-                                            const Text('Apply to all items'),
+                                        label: const Text('Apply to all items'),
                                       );
                                     },
                                   ),

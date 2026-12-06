@@ -53,4 +53,36 @@ void main() {
       },
     ]);
   });
+
+  group('offlineQueueSlotId', () {
+    test('returns null when a dine-in table order is switched to takeaway', () {
+      expect(
+        offlineQueueSlotId(
+          isRoom: false,
+          isTakeaway: true,
+          slotId: 't12',
+        ),
+        isNull,
+      );
+    });
+
+    test('preserves tableId for dine-in and roomId for rooms', () {
+      expect(
+        offlineQueueSlotId(
+          isRoom: false,
+          isTakeaway: false,
+          slotId: 't12',
+        ),
+        't12',
+      );
+      expect(
+        offlineQueueSlotId(
+          isRoom: true,
+          isTakeaway: true,
+          slotId: 'room-101',
+        ),
+        'room-101',
+      );
+    });
+  });
 }

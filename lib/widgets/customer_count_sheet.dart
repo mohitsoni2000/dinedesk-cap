@@ -8,29 +8,51 @@ import 'liquid_chrome.dart';
 import 'sheet_handle.dart';
 
 class CustomerCountSheet {
-  static Future<int?> show(BuildContext context, RestaurantTable table) {
+  static Future<int?> show(
+    BuildContext context,
+    RestaurantTable table, {
+    int? initialCount,
+    String title = 'How many guests?',
+    String confirmLabel = 'Start order',
+  }) {
     return showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.32),
-      builder: (_) => _CustomerCountSheet(table: table),
+      builder: (_) => _CustomerCountSheet(
+        table: table,
+        initialCount: initialCount,
+        title: title,
+        confirmLabel: confirmLabel,
+      ),
     );
   }
 }
 
 class _CustomerCountSheet extends StatefulWidget {
   final RestaurantTable table;
-  const _CustomerCountSheet({required this.table});
+  final int? initialCount;
+  final String title;
+  final String confirmLabel;
+  const _CustomerCountSheet({
+    required this.table,
+    this.initialCount,
+    required this.title,
+    required this.confirmLabel,
+  });
   @override
   State<_CustomerCountSheet> createState() => _CustomerCountSheetState();
 }
 
 class _CustomerCountSheetState extends State<_CustomerCountSheet> {
-  late int _count = (widget.table.seats / 2).ceil().clamp(1, 20);
+  static const int _maxPax = 100;
+
+  late int _count = (widget.initialCount ?? (widget.table.seats / 2).ceil())
+      .clamp(1, _maxPax);
 
   void _set(int v) {
-    if (v < 1 || v > 20) return;
+    if (v < 1 || v > _maxPax) return;
     HapticFeedback.selectionClick();
     setState(() => _count = v);
   }
@@ -70,7 +92,7 @@ class _CustomerCountSheetState extends State<_CustomerCountSheet> {
                       )),
                 ),
                 const SizedBox(width: 10),
-                const Text('How many guests?', style: AppTypography.sheetTitle),
+                Text(widget.title, style: AppTypography.sheetTitle),
               ],
             ),
             const SizedBox(height: 4),
@@ -102,7 +124,7 @@ class _CustomerCountSheetState extends State<_CustomerCountSheet> {
                 _StepperBtn(
                     icon: Icons.add,
                     onTap: () => _set(_count + 1),
-                    enabled: _count < 20),
+                    enabled: _count < _maxPax),
               ],
             ),
             const SizedBox(height: 8),
@@ -139,7 +161,7 @@ class _CustomerCountSheetState extends State<_CustomerCountSheet> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: LiquidPrimaryButton(
-                    label: 'Start order',
+                    label: widget.confirmLabel,
                     fullWidth: true,
                     leadingIcon: Icons.arrow_forward,
                     onPressed: () {

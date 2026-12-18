@@ -51,6 +51,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
   bool _offlineEligible = false;
   bool _resumingOffline = false;
   String? _savedPhone;
+  String? _operatorName;
   bool _bioEnabled = false;
   bool _bioSupported = false;
   StreamSubscription<SocketState>? _socketStateSub;
@@ -77,11 +78,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
     final enabled = await bio.isEnabled();
     final phone = await bio.getPhoneNumber();
     final offlineSession = await SessionService().getOfflineSession();
+    final name = offlineSession?.name.trim();
     if (!mounted) return;
     setState(() {
       _bioSupported = supported;
       _bioEnabled = enabled;
       _savedPhone = phone ?? offlineSession?.employeeId ?? offlineSession?.name;
+      _operatorName = (name != null && name.isNotEmpty) ? name : null;
     });
   }
 
@@ -351,6 +354,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
     final restaurantName = restaurant?.name ?? 'Restaurant';
     final deviceLabel = restaurant?.adminDeviceLabel ?? 'Admin Desktop';
     final online = ref.watch(connectionProvider.select((c) => c.online));
+    final currentOperatorName = ref.watch(operatorProvider)?.name.trim();
+    final displayOperatorName =
+        (currentOperatorName != null && currentOperatorName.isNotEmpty)
+            ? currentOperatorName
+            : _operatorName;
     final chipColor =
         online ? context.palette.successText : context.palette.dangerText;
 
@@ -444,7 +452,41 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                             ),
                           )),
                       const SizedBox(height: 18),
-                      if (_savedPhone != null && _savedPhone!.isNotEmpty) ...[
+                      if (displayOperatorName != null) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: context.palette.terraSoft,
+                            borderRadius:
+                                const BorderRadius.all(AppRadii.pill),
+                            border: Border.all(
+                                color: context.palette.terraBorder),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.person_outline_rounded,
+                                size: 14,
+                                color: context.palette.onTerraSoft,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                displayOperatorName,
+                                style: AppTypography.caption.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: context.palette.onTerraSoft,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      if (_savedPhone != null &&
+                          _savedPhone!.isNotEmpty &&
+                          _savedPhone != displayOperatorName) ...[
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 12, vertical: 5),

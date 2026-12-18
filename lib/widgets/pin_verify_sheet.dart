@@ -137,6 +137,7 @@ class _PinVerifySheetState extends ConsumerState<_PinVerifySheet> {
   @override
   Widget build(BuildContext context) {
     final bottomPad = context.sheetBottomInset;
+    final operatorName = ref.watch(operatorProvider)?.name.trim();
 
     return AppSurface(
       borderRadius: const BorderRadius.vertical(top: AppRadii.xl),
@@ -168,6 +169,36 @@ class _PinVerifySheetState extends ConsumerState<_PinVerifySheet> {
               style: AppTypography.caption,
               textAlign: TextAlign.center,
             ),
+            if (operatorName != null && operatorName.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color: context.palette.terraSoft,
+                  borderRadius: const BorderRadius.all(AppRadii.pill),
+                  border: Border.all(color: context.palette.terraBorder),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.person_outline_rounded,
+                      size: 14,
+                      color: context.palette.onTerraSoft,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      operatorName,
+                      style: AppTypography.caption.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: context.palette.onTerraSoft,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,

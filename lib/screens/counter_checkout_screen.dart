@@ -733,22 +733,9 @@ class _CounterCheckoutScreenState extends ConsumerState<CounterCheckoutScreen> {
       final kotNumber = kotMap is Map ? kotMap['kot_number']?.toString() : null;
       container.read(lastKotIdProvider.notifier).state = kotNumber;
       container.read(lastTokenProvider.notifier).state = token;
-      // The desk prints the KOT, unless this phone already did.
-      if (kotWent && !(_offlinePrint?.printedAnything ?? false)) {
-        final orderId = orderMap is Map ? orderMap['id']?.toString() : null;
-        if (orderId != null) {
-          // As the table flow: a refused print is the only sign the kitchen
-          // has no slip. This screen is gone by then, so the counter screen
-          // that is up says it (CounterNotices).
-          socket.emit('print:kot', <String, dynamic>{'order_id': orderId},
-              onAck: (response) {
-            if (response['kind'] != 'error') return;
-            container.read(counterNoticeProvider.notifier).state =
-                CounterNotice(response['message']?.toString() ??
-                    'KOT print failed — check the kitchen printer');
-          });
-        }
-      }
+      // The desk already prints on `kot:send`; emitting `print:kot` here caused
+      // a duplicate KOT slip (or raced with the gateway debounce window). Print
+      // failures still surface via the `kot:print:failed` broadcast alert.
       shown = CounterOrderResult(
         outcome: CounterOutcome.fired,
         fulfillment: fulfillment,

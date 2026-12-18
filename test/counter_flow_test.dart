@@ -988,22 +988,20 @@ void main() {
       expect(again.onPressed, isNotNull);
     });
 
-    testWidgets('Fire KOT says so when the kitchen printer refuses the KOT',
+    testWidgets(
+        'Fire KOT relies on kot:send and does not emit a duplicate print:kot',
         (tester) async {
       final h = await pumpCounter(tester,
           initial: '/counter/order/checkout',
           qsr: _postpaid,
           cart: <CartLine>[dosaLine(qty: 2)]);
-      h.answer = (event, data) => event == 'print:kot'
-          ? <String, dynamic>{'kind': 'error'}
-          : desk(event, data);
       await tester.tap(find.text('Fire KOT · pay at pickup'));
       await tester.pumpAndSettle();
 
-      expect(h.payloads('print:kot').single['order_id'], 'ord_9c21');
+      expect(h.payloads('order:create'), hasLength(1));
+      expect(h.payloads('kot:send'), hasLength(1));
+      expect(h.payloads('print:kot'), isEmpty);
       expect(h.path, '/counter/order/token');
-      expect(find.text('KOT print failed — check the kitchen printer'),
-          findsOneWidget);
       await drain(tester);
     });
 

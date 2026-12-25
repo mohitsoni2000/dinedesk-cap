@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../data/currency.dart';
 import '../data/money.dart';
 import '../data/providers.dart';
+import '../models/customer_field_rules.dart';
 import '../models/server_models.dart';
 import '../models/token.dart';
 import '../models/wire.dart';
@@ -124,6 +125,18 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     await ref
         .read(customerLinkServiceProvider)
         .pickAndLinkCustomer(context, orderId: order.orderId);
+  }
+
+  Future<void> _addCoGuest(HistoryOrder order) async {
+    await ref
+        .read(customerLinkServiceProvider)
+        .addCoGuest(context, orderId: order.orderId);
+  }
+
+  Future<void> _removeCoGuest(HistoryOrder order, String customerId) async {
+    await ref
+        .read(customerLinkServiceProvider)
+        .removeCoGuest(context, orderId: order.orderId, customerId: customerId);
   }
 
   Future<void> _editPax(HistoryOrder order) async {
@@ -865,6 +878,14 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                             ],
                           ),
                         ),
+                        const SizedBox(height: 10),
+                        _TableCoGuestsCard(
+                          order: order,
+                          showPreferencesBanner: flags.guestPreferencesBanner,
+                          onAddGuest: () => _addCoGuest(order),
+                          onRemoveGuest: (customerId) =>
+                              _removeCoGuest(order, customerId),
+                        ),
                         const SizedBox(height: 16),
                       ],
                       if (_billGenerated) ...[
@@ -1371,6 +1392,209 @@ class _StatusBadge extends StatelessWidget {
             color: fg,
             letterSpacing: 0.8,
           )),
+    );
+  }
+}
+
+class _TableCoGuestsCard extends StatelessWidget {
+  final HistoryOrder order;
+  final bool showPreferencesBanner;
+  final VoidCallback onAddGuest;
+  final ValueChanged<String> onRemoveGuest;
+
+  const _TableCoGuestsCard({
+    required this.order,
+    required this.showPreferencesBanner,
+    required this.onAddGuest,
+    required this.onRemoveGuest,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final hasPrimary = order.customerId != null && order.customerId!.isNotEmpty;
+    final coGuests = order.coGuests;
+    final linkedCount = (hasPrimary ? 1 : 0) + coGuests.length;
+    final totalSlots =
+        (order.personsCount != null && order.personsCount! > 0)
+            ? order.personsCount!
+            : 1;
+
+    final specialAlerts = <String>[];
+    final prefAlerts = <String>[];
+    for (final cg in coGuests) {
+      if (isSpecialDayTodayIst(cg.dob)) {
+        specialAlerts.add('Birthday: ${cg.name}');
+      }
+      if (isSpecialDayTodayIst(cg.anniversary)) {
+        specialAlerts.add('Anniversary: ${cg.name}');
+      }
+      if (showPreferencesBanner) {
+        final tags = extractGuestPreferenceTags(cg.preferences);
+        if (tags.isNotEmpty) {
+          prefAlerts.add('${cg.name}: ${tags.join(' · ')}');
+        }
+      }
+    }
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.groups_outlined, color: palette.terraText, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Table Guests ($linkedCount/$totalSlots)',
+                  style: AppTypography.caption.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: palette.ink70,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                onTap: onAddGuest,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: palette.terraSoft,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: palette.terraBorder),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.add, size: 14, color: palette.terraText),
+                      const SizedBox(width: 2),
+                      Text(
+                        'Add Guest',
+                        style: AppTypography.micro.copyWith(
+                          color: palette.terraText,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (coGuests.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: coGuests.map((cg) {
+                return Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: cg.isVip ? palette.warnText : palette.hairline,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        cg.name,
+                        style: AppTypography.caption.copyWith(
+                          color: palette.ink,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (cg.phone != null && cg.phone!.isNotEmpty) ...[
+                        const SizedBox(width: 4),
+                        Text(
+                          cg.phone!,
+                          style: AppTypography.micro
+                              .copyWith(color: palette.ink50),
+                        ),
+                      ],
+                      if (cg.discountBlacklisted) ...[
+                        const SizedBox(width: 5),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 5, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: palette.dangerBg,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            'No Disc',
+                            style: AppTypography.micro.copyWith(
+                              color: palette.dangerText,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(width: 4),
+                      GestureDetector(
+                        onTap: () => onRemoveGuest(cg.customerId),
+                        child: Icon(Icons.close,
+                            size: 14, color: palette.ink50),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ] else ...[
+            const SizedBox(height: 6),
+            Text(
+              'Optional — tap Add Guest to link companions on this table',
+              style: AppTypography.caption.copyWith(color: palette.ink50),
+            ),
+          ],
+          if (specialAlerts.isNotEmpty || prefAlerts.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final msg in specialAlerts)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: palette.infoBg,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      msg,
+                      style: AppTypography.micro.copyWith(
+                        color: palette.infoText,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                for (final msg in prefAlerts)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: palette.warnBg,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      msg,
+                      style: AppTypography.micro.copyWith(
+                        color: palette.warnText,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

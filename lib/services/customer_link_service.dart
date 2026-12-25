@@ -41,6 +41,62 @@ class CustomerLinkService {
     return customer;
   }
 
+  Future<Map<String, dynamic>?> addCoGuest(
+    BuildContext context, {
+    required String orderId,
+    String? overrideReason,
+  }) async {
+    final customer = await CustomerSheet.show(context, coGuestMode: true);
+    if (customer == null) return null;
+
+    final customerId = customer['id']?.toString();
+    if (customerId == null || customerId.isEmpty) return customer;
+
+    final response = await _socket.emitAckIdempotent('order:co_guest:add', {
+      'order_id': orderId,
+      'customer_id': customerId,
+      if (overrideReason != null && overrideReason.trim().isNotEmpty)
+        'override_reason': overrideReason.trim(),
+    });
+
+    if (response['kind'] == 'error') {
+      if (context.mounted) {
+        DynamicToast.show(context,
+            message:
+                response['message']?.toString() ?? 'Could not add table guest',
+            kind: ToastKind.error);
+      }
+      return null;
+    }
+
+    _sync.applyOrderAck(response, includeHistory: true);
+    return customer;
+  }
+
+  Future<bool> removeCoGuest(
+    BuildContext context, {
+    required String orderId,
+    required String customerId,
+  }) async {
+    final response = await _socket.emitAckIdempotent('order:co_guest:remove', {
+      'order_id': orderId,
+      'customer_id': customerId,
+    });
+
+    if (response['kind'] == 'error') {
+      if (context.mounted) {
+        DynamicToast.show(context,
+            message: response['message']?.toString() ??
+                'Could not remove table guest',
+            kind: ToastKind.error);
+      }
+      return false;
+    }
+
+    _sync.applyOrderAck(response, includeHistory: true);
+    return true;
+  }
+
   Future<Map<String, dynamic>?> editCustomer(
     BuildContext context,
     Map<String, dynamic> customer,

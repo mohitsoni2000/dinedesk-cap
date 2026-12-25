@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/entry_ticket.dart';
+import '../models/customer_field_rules.dart';
 import '../models/feature_flags.dart';
 import '../models/kot_print_config.dart';
 import '../models/pay_mode.dart';
@@ -544,6 +545,7 @@ class HistoryOrder {
   final FulfillmentType? fulfillmentType;
   final String? orderType;
   final int? personsCount;
+  final List<ServerOrderCoGuest> coGuests;
   const HistoryOrder({
     required this.id,
     required this.orderId,
@@ -563,6 +565,7 @@ class HistoryOrder {
     this.fulfillmentType,
     this.orderType,
     this.personsCount,
+    this.coGuests = const <ServerOrderCoGuest>[],
   });
 
   HistoryOrder copyWith({
@@ -570,6 +573,7 @@ class HistoryOrder {
     Object? customerId = _absent,
     Object? customerName = _absent,
     Object? personsCount = _absent,
+    List<ServerOrderCoGuest>? coGuests,
   }) =>
       HistoryOrder(
         id: id,
@@ -594,6 +598,7 @@ class HistoryOrder {
         orderType: orderType,
         personsCount:
             personsCount == _absent ? this.personsCount : personsCount as int?,
+        coGuests: coGuests ?? this.coGuests,
       );
 }
 
@@ -1056,6 +1061,8 @@ final historyProvider = StateProvider<List<HistoryOrder>>((_) => []);
 final discountsProvider = StateProvider<List<Map<String, dynamic>>>((_) => []);
 
 final flagsProvider = StateProvider<FeatureFlags>((_) => const FeatureFlags());
+final customerFieldRulesProvider =
+    StateProvider<CustomerFieldRules>((_) => const CustomerFieldRules());
 final rawMenuDataProvider = StateProvider<Map<String, dynamic>>((_) => {});
 
 final activeOrdersProvider = StateProvider<List<ServerOrder>>((_) => []);

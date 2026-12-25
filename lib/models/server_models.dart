@@ -153,6 +153,50 @@ class ServerFloor {
   }
 }
 
+class ServerOrderCoGuest {
+  final String id;
+  final String orderId;
+  final String customerId;
+  final String name;
+  final String? phone;
+  final String? dob;
+  final String? anniversary;
+  final String? preferences;
+  final bool isVip;
+  final bool isBlacklisted;
+  final bool discountBlacklisted;
+
+  const ServerOrderCoGuest({
+    required this.id,
+    required this.orderId,
+    required this.customerId,
+    required this.name,
+    this.phone,
+    this.dob,
+    this.anniversary,
+    this.preferences,
+    this.isVip = false,
+    this.isBlacklisted = false,
+    this.discountBlacklisted = false,
+  });
+
+  factory ServerOrderCoGuest.fromMap(Map<String, dynamic> m) {
+    return ServerOrderCoGuest(
+      id: optionalString(m, 'id') ?? '',
+      orderId: optionalString(m, 'order_id') ?? '',
+      customerId: requireString(m, 'customer_id', 'ServerOrderCoGuest'),
+      name: stringOr(m, 'name', 'Guest'),
+      phone: optionalString(m, 'phone'),
+      dob: optionalString(m, 'dob'),
+      anniversary: optionalString(m, 'anniversary'),
+      preferences: optionalString(m, 'preferences'),
+      isVip: boolOr(m, 'is_vip', false),
+      isBlacklisted: boolOr(m, 'is_blacklisted', false),
+      discountBlacklisted: boolOr(m, 'discount_blacklisted', false),
+    );
+  }
+}
+
 class ServerOrder {
   final String id;
   final String tableId;
@@ -175,6 +219,7 @@ class ServerOrder {
   final String? customerName;
   final List<ServerOrderItem> items;
   final List<ServerBill> bills;
+  final List<ServerOrderCoGuest> coGuests;
 
   /// `dine_in` / `takeaway` / `room`…, as the desk stored it; null from a
   /// desk that does not send it.
@@ -210,6 +255,7 @@ class ServerOrder {
     required this.createdAt,
     required this.items,
     this.bills = const <ServerBill>[],
+    this.coGuests = const <ServerOrderCoGuest>[],
     this.roomId = '',
     this.businessDate,
     this.notes,
@@ -236,6 +282,11 @@ class ServerOrder {
       ServerBill.fromMap,
       'ServerBill',
     );
+    final coGuests = parseEach(
+      mapList(m['co_guests']),
+      ServerOrderCoGuest.fromMap,
+      'ServerOrderCoGuest',
+    );
     final sentCount = optionalInt(m, 'item_count');
 
     return ServerOrder(
@@ -250,6 +301,7 @@ class ServerOrder {
       businessDate: optionalString(m, 'business_date'),
       items: items,
       bills: bills,
+      coGuests: coGuests,
       notes: optionalString(m, 'notes'),
       kotNumber: optionalString(m, 'kot_number'),
       createdBy: optionalStringAny(m, <String>['created_by', 'operator_id']),

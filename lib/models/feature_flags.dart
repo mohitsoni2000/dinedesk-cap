@@ -105,6 +105,14 @@ class FeatureFlags {
   final bool tablePaxRequired;
   final bool tablePaxEdit;
 
+  /// Customer governance & group dining flags mirrored from Desk.
+  final bool operatorFullCustomerDetails;
+  final bool customerRoleFieldRules;
+  final bool customerSmartValidation;
+  final bool guestPreferencesBanner;
+  final bool loyalty;
+  final bool requireCustomerPhone;
+
   const FeatureFlags({
     this.discounts = false,
     this.complimentary = false,
@@ -202,6 +210,12 @@ class FeatureFlags {
     this.tablePax = false,
     this.tablePaxRequired = false,
     this.tablePaxEdit = false,
+    this.operatorFullCustomerDetails = false,
+    this.customerRoleFieldRules = false,
+    this.customerSmartValidation = false,
+    this.guestPreferencesBanner = false,
+    this.loyalty = false,
+    this.requireCustomerPhone = false,
   });
 
   /// Whether this user may work the gate: issue tickets, check guests in, or
@@ -340,6 +354,12 @@ class FeatureFlags {
       tablePax: flag('flag_table_pax'),
       tablePaxRequired: flag('flag_table_pax_required'),
       tablePaxEdit: flag('flag_table_pax_edit'),
+      operatorFullCustomerDetails: flag('flag_operator_full_customer_details'),
+      customerRoleFieldRules: flag('flag_customer_role_field_rules'),
+      customerSmartValidation: flag('flag_customer_smart_validation'),
+      guestPreferencesBanner: flag('flag_guest_preferences_banner'),
+      loyalty: flag('flag_loyalty'),
+      requireCustomerPhone: flag('flag_require_customer_phone'),
     );
   }
 }

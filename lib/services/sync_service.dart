@@ -9,6 +9,7 @@ import '../data/money.dart';
 import '../data/providers.dart';
 import '../data/rejected_kots.dart';
 import '../data/slot_order.dart';
+import '../models/customer_field_rules.dart';
 import '../models/entry_ticket.dart';
 import '../models/feature_flags.dart';
 import '../models/kot_print_config.dart';
@@ -154,6 +155,7 @@ class SyncService {
     'discount:applied',
     'offer:applied',
     'flags:updated',
+    'customer_field_rules:updated',
     'menu:access:updated',
     'menu:updated',
     'print_config:updated',
@@ -423,6 +425,15 @@ class SyncService {
       _lastFlagsMap = flagsMap;
       _snapFlags = Map<String, dynamic>.from(flagsMap);
       if (!unchanged) unawaited(_requestResync());
+    });
+
+    _socket.on('customer_field_rules:updated', (data) {
+      final envelope = asMap(data);
+      final raw = envelope['customer_field_rules'] ?? envelope;
+      if (raw is Map) {
+        _ref.read(customerFieldRulesProvider.notifier).state =
+            CustomerFieldRules.fromMap(raw);
+      }
     });
 
     _socket.on('menu:access:updated', (_) {
@@ -725,6 +736,13 @@ class SyncService {
       _ref.read(flagsProvider.notifier).state =
           FeatureFlags.fromMap(Map<String, dynamic>.from(flagsRaw));
       logD(_tag, '  Flags: loaded');
+    }
+
+    final rulesRaw = data['customer_field_rules'];
+    if (rulesRaw is Map) {
+      _ref.read(customerFieldRulesProvider.notifier).state =
+          CustomerFieldRules.fromMap(rulesRaw);
+      logD(_tag, '  CustomerFieldRules: loaded');
     }
 
     final floorsList = data['floors'];
@@ -1635,6 +1653,7 @@ class SyncService {
       fulfillmentType: so.fulfillmentType,
       orderType: so.orderType,
       personsCount: so.personsCount,
+      coGuests: so.coGuests,
     );
   }
 

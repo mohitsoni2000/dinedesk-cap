@@ -1,12 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/providers.dart';
-import '../utils/ack_message.dart';
+import '../models/customer_field_rules.dart';
 import '../theme/tokens.dart';
+import '../utils/ack_message.dart';
 import 'app_card.dart';
 import 'app_input_box.dart';
 import 'app_surface.dart';
@@ -15,13 +17,16 @@ import 'liquid_chrome.dart';
 import 'sheet_handle.dart';
 
 class CustomerSheet {
-  static Future<Map<String, dynamic>?> show(BuildContext context) {
+  static Future<Map<String, dynamic>?> show(
+    BuildContext context, {
+    bool coGuestMode = false,
+  }) {
     return showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.32),
-      builder: (_) => const _CustomerSheet(),
+      builder: (_) => _CustomerSheet(coGuestMode: coGuestMode),
     );
   }
 
@@ -41,29 +46,58 @@ class CustomerSheet {
 
 class _CustomerSheet extends ConsumerStatefulWidget {
   final Map<String, dynamic>? editCustomer;
+  final bool coGuestMode;
 
-  const _CustomerSheet({this.editCustomer});
+  const _CustomerSheet({
+    this.editCustomer,
+    this.coGuestMode = false,
+  });
+
   @override
   ConsumerState<_CustomerSheet> createState() => _CustomerSheetState();
 }
 
 class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
   final TextEditingController _search = TextEditingController();
+  final TextEditingController _quickPhone = TextEditingController();
   Timer? _debounce;
   List<Map<String, dynamic>> _results = [];
   bool _searching = false;
+  bool _quickBusy = false;
+  String? _quickError;
   bool _showCreate = false;
 
+  // Core fields
   final TextEditingController _name = TextEditingController();
   final TextEditingController _phone = TextEditingController();
   final TextEditingController _email = TextEditingController();
   final TextEditingController _address = TextEditingController();
+  final TextEditingController _city = TextEditingController();
   final TextEditingController _notes = TextEditingController();
 
+  // GST fields
   final TextEditingController _companyName = TextEditingController();
   final TextEditingController _gstin = TextEditingController();
   final TextEditingController _state = TextEditingController();
   bool _addGstDetails = false;
+
+  // Full profile / governance fields
+  final TextEditingController _dob = TextEditingController();
+  final TextEditingController _anniversary = TextEditingController();
+  final TextEditingController _tags = TextEditingController();
+  final TextEditingController _prefFood = TextEditingController();
+  final TextEditingController _prefAllergies = TextEditingController();
+  final TextEditingController _prefNotes = TextEditingController();
+  final TextEditingController _idNumber = TextEditingController();
+  final TextEditingController _nationality = TextEditingController();
+  String? _idType;
+  bool _showProfile = false;
+
+  // Referral lookup (create mode when loyalty is ON)
+  final TextEditingController _referrerPhone = TextEditingController();
+  String? _referredByCustomerId;
+  String? _referredByLabel;
+  bool _referrerBusy = false;
 
   bool _creating = false;
   String? _createError;
@@ -81,27 +115,70 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
     _phone.text = customer['phone']?.toString() ?? '';
     _email.text = customer['email']?.toString() ?? '';
     _address.text = customer['address']?.toString() ?? '';
+    _city.text = customer['city']?.toString() ?? '';
     _notes.text = customer['notes']?.toString() ?? '';
     _companyName.text = customer['company_name']?.toString() ?? '';
     _gstin.text = customer['gstin']?.toString() ?? '';
     _state.text = customer['state']?.toString() ?? '';
+    _dob.text = customer['dob']?.toString() ?? '';
+    _anniversary.text = customer['anniversary']?.toString() ?? '';
+    _tags.text = customer['tags']?.toString() ?? '';
+    _idType = customer['id_type']?.toString();
+    _nationality.text = customer['nationality']?.toString() ?? '';
+    _referredByCustomerId = customer['referred_by_customer_id']?.toString();
+
+    final prefsRaw = customer['preferences'];
+    if (prefsRaw is Map) {
+      _prefFood.text = prefsRaw['food']?.toString() ?? '';
+      _prefAllergies.text = prefsRaw['allergies']?.toString() ?? '';
+      _prefNotes.text = prefsRaw['notes']?.toString() ?? '';
+    } else if (prefsRaw is String && prefsRaw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(prefsRaw);
+        if (decoded is Map) {
+          _prefFood.text = decoded['food']?.toString() ?? '';
+          _prefAllergies.text = decoded['allergies']?.toString() ?? '';
+          _prefNotes.text = decoded['notes']?.toString() ?? '';
+        }
+      } catch (_) {}
+    }
+
     _addGstDetails = _companyName.text.isNotEmpty ||
         _gstin.text.isNotEmpty ||
         _state.text.isNotEmpty;
+    _showProfile = _dob.text.isNotEmpty ||
+        _anniversary.text.isNotEmpty ||
+        _tags.text.isNotEmpty ||
+        _prefFood.text.isNotEmpty ||
+        _prefAllergies.text.isNotEmpty ||
+        _prefNotes.text.isNotEmpty ||
+        (_idType != null && _idType!.isNotEmpty) ||
+        _nationality.text.isNotEmpty;
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
     _search.dispose();
+    _quickPhone.dispose();
     _name.dispose();
     _phone.dispose();
     _email.dispose();
     _address.dispose();
+    _city.dispose();
     _notes.dispose();
     _companyName.dispose();
     _gstin.dispose();
     _state.dispose();
+    _dob.dispose();
+    _anniversary.dispose();
+    _tags.dispose();
+    _prefFood.dispose();
+    _prefAllergies.dispose();
+    _prefNotes.dispose();
+    _idNumber.dispose();
+    _nationality.dispose();
+    _referrerPhone.dispose();
     super.dispose();
   }
 
@@ -128,8 +205,6 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
         _searching = false;
         return;
       }
-      // A failed search is not "no results": that would invite creating a
-      // customer who already exists.
       if (response['kind'] == 'error') {
         setState(() => _searching = false);
         DynamicToast.show(context,
@@ -147,6 +222,121 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
             : [];
       });
     });
+  }
+
+  Future<void> _quickAddByPhone() async {
+    final digits = _quickPhone.text.replaceAll(RegExp(r'\D'), '');
+    if (digits.length < 10) {
+      setState(() => _quickError = 'Enter a valid 10-digit mobile number');
+      return;
+    }
+    if (_quickBusy) return;
+    setState(() {
+      _quickBusy = true;
+      _quickError = null;
+    });
+    final socket = ref.read(socketServiceProvider);
+    try {
+      final searchResp = await socket
+          .emitAck('customer:search', {'query': digits},
+              timeout: const Duration(seconds: 6));
+      if (!mounted) return;
+      if (searchResp['kind'] == 'error') {
+        setState(() {
+          _quickBusy = false;
+          _quickError =
+              searchResp['message']?.toString() ?? 'Could not search phone';
+        });
+        return;
+      }
+      final list = searchResp['customers'];
+      final matches = list is List
+          ? list.map((e) => Map<String, dynamic>.from(e as Map)).toList()
+          : <Map<String, dynamic>>[];
+      if (matches.length == 1) {
+        _selectCustomer(matches.first);
+        return;
+      }
+      if (matches.length > 1) {
+        setState(() {
+          _quickBusy = false;
+          _results = matches;
+          _search.text = digits;
+          _quickError =
+              '${matches.length} guests share $digits — tap the exact guest below.';
+        });
+        return;
+      }
+
+      final suffix = digits.substring(digits.length - 4);
+      final createResp = await socket.emitAckIdempotent('customer:create', {
+        'name': 'Guest $suffix',
+        'phone': digits,
+      });
+      if (!mounted) return;
+      if (createResp['kind'] == 'error') {
+        // Non-phone mandatory field rules blocked quick-create; open full form prefilled.
+        setState(() {
+          _quickBusy = false;
+          _phone.text = digits;
+          _name.text = 'Guest $suffix';
+          _showCreate = true;
+          _showProfile = true;
+          _createError = createResp['message']?.toString() ??
+              'Fill required details to continue';
+        });
+        return;
+      }
+      final created = createResp['customer'] as Map?;
+      Navigator.of(context).pop(created != null
+          ? Map<String, dynamic>.from(created)
+          : Map<String, dynamic>.from(createResp));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _quickBusy = false;
+        _quickError = e.toString();
+      });
+    }
+  }
+
+  Future<void> _lookupReferrer() async {
+    final q = _referrerPhone.text.trim();
+    if (q.isEmpty || _referrerBusy) return;
+    setState(() => _referrerBusy = true);
+    try {
+      final resp = await ref
+          .read(socketServiceProvider)
+          .emitAck('customer:search', {'query': q});
+      if (!mounted) return;
+      final list = resp['customers'];
+      final matches = list is List
+          ? list.map((e) => Map<String, dynamic>.from(e as Map)).toList()
+          : <Map<String, dynamic>>[];
+      final editingId = widget.editCustomer?['id']?.toString();
+      final match = matches
+          .where((c) => c['id']?.toString() != editingId)
+          .firstOrNull;
+      setState(() {
+        _referrerBusy = false;
+        if (match != null) {
+          _referredByCustomerId = match['id']?.toString();
+          final phone = match['phone']?.toString() ?? '';
+          _referredByLabel =
+              '${match['name'] ?? 'Customer'}${phone.isNotEmpty ? ' ($phone)' : ''}';
+        } else {
+          _referredByCustomerId = null;
+          _referredByLabel = 'No customer found';
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _referrerBusy = false;
+        _referredByCustomerId = null;
+        _referredByLabel = 'Lookup failed';
+      });
+    }
   }
 
   void _selectCustomer(Map<String, dynamic> customer) {
@@ -173,101 +363,90 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
     _toggleCreateForm();
   }
 
-  void _submitCreate() {
-    if (_creating) return;
-
-    final name = _name.text.trim();
-    if (name.isEmpty) {
-      setState(() {
-        _creating = false;
-        _createError = 'Name is required';
-      });
-      return;
-    }
-
-    final phoneDigits = _phone.text.replaceAll(RegExp(r'\D'), '');
-    if (_phone.text.trim().isEmpty || phoneDigits.length < 10) {
-      setState(() {
-        _creating = false;
-        _createError = 'A valid 10-digit mobile number is required';
-      });
-      return;
-    }
-
-    setState(() {
-      _creating = true;
-      _createError = null;
-    });
-    HapticFeedback.mediumImpact();
-
-    final data = <String, dynamic>{
-      'name': name,
-      if (_phone.text.trim().isNotEmpty) 'phone': _phone.text.trim(),
-      if (_email.text.trim().isNotEmpty) 'email': _email.text.trim(),
-      if (_address.text.trim().isNotEmpty) 'address': _address.text.trim(),
-      if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
-      if (_addGstDetails && _companyName.text.trim().isNotEmpty)
-        'company_name': _companyName.text.trim(),
-      if (_addGstDetails && _gstin.text.trim().isNotEmpty)
-        'gstin': _gstin.text.trim(),
-      if (_addGstDetails && _state.text.trim().isNotEmpty)
-        'state': _state.text.trim(),
+  Map<String, dynamic> _collectPreferences() {
+    return <String, dynamic>{
+      if (_prefFood.text.trim().isNotEmpty) 'food': _prefFood.text.trim(),
+      if (_prefAllergies.text.trim().isNotEmpty)
+        'allergies': _prefAllergies.text.trim(),
+      if (_prefNotes.text.trim().isNotEmpty) 'notes': _prefNotes.text.trim(),
     };
-
-    final socket = ref.read(socketServiceProvider);
-    unawaited(socket.emitAckIdempotent('customer:create', data).then((response) {
-      if (!mounted) return;
-      if (response['kind'] == 'error') {
-        setState(() {
-          _creating = false;
-          _createError = response['message']?.toString() ?? 'Creation failed';
-        });
-        return;
-      }
-
-      final customer = response['customer'] as Map?;
-      if (customer != null) {
-        Navigator.of(context).pop(Map<String, dynamic>.from(customer));
-      } else {
-        Navigator.of(context).pop(Map<String, dynamic>.from(response));
-      }
-    }).catchError((Object error) {
-      if (!mounted) return;
-      setState(() {
-        _creating = false;
-        _createError = error.toString();
-      });
-    }));
   }
 
-  void _submitEdit() {
+  Map<String, dynamic> _collectValidationValues() {
+    final prefs = _collectPreferences();
+    return <String, dynamic>{
+      'phone': _phone.text.trim(),
+      'email': _email.text.trim(),
+      'address': _address.text.trim(),
+      'city': _city.text.trim(),
+      'state': _state.text.trim(),
+      'company_name': _companyName.text.trim(),
+      'gstin': _gstin.text.trim(),
+      'dob': _dob.text.trim(),
+      'anniversary': _anniversary.text.trim(),
+      'id_type': _idType ?? '',
+      'id_number': _idNumber.text.trim(),
+      'nationality': _nationality.text.trim(),
+      'notes': _notes.text.trim(),
+      'tags': _tags.text.trim(),
+      'preferences': prefs,
+    };
+  }
+
+  void _submitCreateOrEdit({required bool editing}) {
     if (_creating) return;
 
-    final customerId = widget.editCustomer?['id']?.toString();
     final name = _name.text.trim();
     if (name.isEmpty) {
-      setState(() {
-        _creating = false;
-        _createError = 'Name is required';
-      });
-      return;
-    }
-    if (customerId == null || customerId.isEmpty) {
-      setState(() {
-        _creating = false;
-        _createError = 'Missing customer id';
-      });
+      setState(() => _createError = 'Name is required');
       return;
     }
 
     final phoneText = _phone.text.trim();
     final phoneDigits = phoneText.replaceAll(RegExp(r'\D'), '');
     if (phoneText.isNotEmpty && phoneDigits.length < 10) {
+      setState(() => _createError = 'A valid 10-digit mobile number is required');
+      return;
+    }
+
+    final flags = ref.read(flagsProvider);
+    final rules = ref.read(customerFieldRulesProvider);
+    final role = ref.read(operatorProvider)?.role;
+    final values = _collectValidationValues();
+
+    final mandatoryErr = rules.validateMandatory(
+      values,
+      role: role,
+      roleRulesEnabled: flags.customerRoleFieldRules,
+      phoneFlagOn: flags.requireCustomerPhone,
+    );
+    if (mandatoryErr != null) {
       setState(() {
-        _creating = false;
-        _createError = 'A valid 10-digit mobile number is required';
+        _showProfile = true;
+        if (mandatoryErr.contains('Company') ||
+            mandatoryErr.contains('GSTIN') ||
+            mandatoryErr.contains('State')) {
+          _addGstDetails = true;
+        }
+        _createError = mandatoryErr;
       });
       return;
+    }
+
+    if (flags.customerSmartValidation) {
+      final smartErr = CustomerFieldRules.validateSmartFormats(values);
+      if (smartErr != null) {
+        setState(() {
+          if (smartErr.contains('Birth') ||
+              smartErr.contains('Anniversary') ||
+              smartErr.contains('Aadhaar') ||
+              smartErr.contains('PAN')) {
+            _showProfile = true;
+          }
+          _createError = smartErr;
+        });
+        return;
+      }
     }
 
     setState(() {
@@ -276,12 +455,14 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
     });
     HapticFeedback.mediumImpact();
 
+    final prefs = _collectPreferences();
     final data = <String, dynamic>{
-      'customer_id': customerId,
+      if (editing) 'customer_id': widget.editCustomer?['id']?.toString(),
       'name': name,
       if (_phone.text.trim().isNotEmpty) 'phone': _phone.text.trim(),
       if (_email.text.trim().isNotEmpty) 'email': _email.text.trim(),
       if (_address.text.trim().isNotEmpty) 'address': _address.text.trim(),
+      if (_city.text.trim().isNotEmpty) 'city': _city.text.trim(),
       if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
       if (_addGstDetails && _companyName.text.trim().isNotEmpty)
         'company_name': _companyName.text.trim(),
@@ -289,15 +470,28 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
         'gstin': _gstin.text.trim(),
       if (_addGstDetails && _state.text.trim().isNotEmpty)
         'state': _state.text.trim(),
+      if (_dob.text.trim().isNotEmpty) 'dob': _dob.text.trim(),
+      if (_anniversary.text.trim().isNotEmpty)
+        'anniversary': _anniversary.text.trim(),
+      if (_tags.text.trim().isNotEmpty) 'tags': _tags.text.trim(),
+      if (prefs.isNotEmpty) 'preferences': prefs,
+      if (_idType != null && _idType!.isNotEmpty) 'id_type': _idType,
+      if (_idNumber.text.trim().isNotEmpty) 'id_number': _idNumber.text.trim(),
+      if (_nationality.text.trim().isNotEmpty)
+        'nationality': _nationality.text.trim(),
+      if (_referredByCustomerId != null && _referredByCustomerId!.isNotEmpty)
+        'referred_by_customer_id': _referredByCustomerId,
     };
 
+    final event = editing ? 'customer:update' : 'customer:create';
     final socket = ref.read(socketServiceProvider);
-    unawaited(socket.emitAckIdempotent('customer:update', data).then((response) {
+    unawaited(socket.emitAckIdempotent(event, data).then((response) {
       if (!mounted) return;
       if (response['kind'] == 'error') {
         setState(() {
           _creating = false;
-          _createError = response['message']?.toString() ?? 'Update failed';
+          _createError = response['message']?.toString() ??
+              (editing ? 'Update failed' : 'Creation failed');
         });
         return;
       }
@@ -320,7 +514,7 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
   @override
   Widget build(BuildContext context) {
     return DraggableScrollableSheet(
-      initialChildSize: 0.75,
+      initialChildSize: 0.78,
       maxChildSize: 0.95,
       minChildSize: 0.5,
       expand: false,
@@ -332,18 +526,67 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
             const SizedBox(height: 8),
             const SheetHandle(),
             const SizedBox(height: 12),
-            if (!_isEditing)
+            if (!_isEditing && !_showCreate)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Find Customer',
-                        style: AppTypography.sheetTitle),
+                    Text(
+                      widget.coGuestMode ? 'Add Table Guest' : 'Find Customer',
+                      style: AppTypography.sheetTitle,
+                    ),
                     const SizedBox(height: 4),
-                    const Text('Search by name or phone',
-                        style: AppTypography.caption),
-                    const SizedBox(height: 12),
+                    Text(
+                      widget.coGuestMode
+                          ? 'Quick-add by phone or search existing guest'
+                          : 'Search by name or phone',
+                      style: AppTypography.caption,
+                    ),
+                    if (widget.coGuestMode) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: AppInputBox(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 4),
+                              child: TextField(
+                                controller: _quickPhone,
+                                cursorColor: context.palette.terraText,
+                                keyboardType: TextInputType.phone,
+                                textInputAction: TextInputAction.done,
+                                onSubmitted: (_) => _quickAddByPhone(),
+                                decoration: InputDecoration(
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  hintText: 'Quick 10-digit mobile add...',
+                                  icon: Icon(Icons.bolt_outlined,
+                                      color: context.palette.terraText,
+                                      size: 20),
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          LiquidPrimaryButton(
+                            label: _quickBusy ? '...' : 'Add',
+                            onPressed: _quickBusy ? null : _quickAddByPhone,
+                          ),
+                        ],
+                      ),
+                      if (_quickError != null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          _quickError!,
+                          style: AppTypography.caption
+                              .copyWith(color: context.palette.dangerText),
+                        ),
+                      ],
+                    ],
+                    const SizedBox(height: 10),
                     AppInputBox(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 14, vertical: 4),
@@ -399,13 +642,16 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
                             leadingIcon: Icons.check,
                             onPressed: _creating
                                 ? null
-                                : (_isEditing ? _submitEdit : _submitCreate),
+                                : () =>
+                                    _submitCreateOrEdit(editing: _isEditing),
                           ),
                         ),
                       ],
                     )
                   : LiquidSecondaryButton(
-                      label: 'Create New Customer',
+                      label: widget.coGuestMode
+                          ? 'Create New Table Guest'
+                          : 'Create New Customer',
                       leadingIcon: Icons.person_add_outlined,
                       onPressed: _toggleCreateForm,
                     ),
@@ -443,7 +689,12 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
               Icon(Icons.person_search_outlined,
                   color: context.palette.ink30, size: 40),
               const SizedBox(height: 12),
-              const Text('Search for a customer', style: AppTypography.caption),
+              Text(
+                widget.coGuestMode
+                    ? 'Enter a 10-digit phone above or search guests'
+                    : 'Search for a customer',
+                style: AppTypography.caption,
+              ),
             ],
           ),
         ),
@@ -540,88 +791,303 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
   }
 
   Widget _buildCreateForm(ScrollController scroll) {
+    final flags = ref.watch(flagsProvider);
+    final rules = ref.watch(customerFieldRulesProvider);
+    final role = ref.watch(operatorProvider)?.role;
+    final isAdmin = (role ?? '').toLowerCase() == 'admin';
+    final roleRulesOn = flags.customerRoleFieldRules;
+    final phoneFlagOn = flags.requireCustomerPhone;
+
+    bool vis(String key) =>
+        rules.isVisible(key, role: role, roleRulesEnabled: roleRulesOn);
+    bool req(String key) => rules.isMandatory(key,
+        role: role, roleRulesEnabled: roleRulesOn, phoneFlagOn: phoneFlagOn);
+    String lbl(String key, String text) => req(key) ? '$text *' : text;
+
+    final canShowFull = isAdmin ||
+        flags.operatorFullCustomerDetails ||
+        rules.hasAnyMandatoryIn(kCustomerProfileFieldKeys,
+            role: role,
+            roleRulesEnabled: roleRulesOn,
+            phoneFlagOn: phoneFlagOn) ||
+        rules.hasAnyMandatoryIn(kCustomerExtraFieldKeys,
+            role: role,
+            roleRulesEnabled: roleRulesOn,
+            phoneFlagOn: phoneFlagOn);
+
     return ListView(
       controller: scroll,
       padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.lg, vertical: AppSpacing.md),
       children: [
-        Text(_isEditing ? 'Edit Customer' : 'New Customer',
-            style: AppTypography.title),
+        Text(
+          _isEditing
+              ? 'Edit Customer'
+              : widget.coGuestMode
+                  ? 'New Table Guest'
+                  : 'New Customer',
+          style: AppTypography.title,
+        ),
         const SizedBox(height: 4),
         Text(
-            _isEditing
-                ? "Update this customer's details"
-                : 'Fill in the details to create a customer',
-            style: AppTypography.caption),
+          _isEditing
+              ? "Update this customer's details"
+              : 'Fill in the details to create a customer',
+          style: AppTypography.caption,
+        ),
         const SizedBox(height: 16),
         _FormField(
-            controller: _name, label: 'Name *', icon: Icons.person_outline),
-        const SizedBox(height: 12),
-        _FormField(
+          controller: _name,
+          label: 'Name *',
+          icon: Icons.person_outline,
+        ),
+        if (vis('phone')) ...[
+          const SizedBox(height: 12),
+          _FormField(
             controller: _phone,
-            label: 'Phone',
+            label: lbl('phone', 'Phone'),
             icon: Icons.phone_outlined,
-            keyboardType: TextInputType.phone),
-        const SizedBox(height: 12),
-        _FormField(
+            keyboardType: TextInputType.phone,
+          ),
+        ],
+        if (vis('email')) ...[
+          const SizedBox(height: 12),
+          _FormField(
             controller: _email,
-            label: 'Email',
+            label: lbl('email', 'Email'),
             icon: Icons.email_outlined,
-            keyboardType: TextInputType.emailAddress),
-        const SizedBox(height: 12),
-        _FormField(
+            keyboardType: TextInputType.emailAddress,
+          ),
+        ],
+        if (vis('address')) ...[
+          const SizedBox(height: 12),
+          _FormField(
             controller: _address,
-            label: 'Address',
-            icon: Icons.location_on_outlined),
-        const SizedBox(height: 12),
-        _FormField(
+            label: lbl('address', 'Address'),
+            icon: Icons.location_on_outlined,
+          ),
+        ],
+        if (vis('city')) ...[
+          const SizedBox(height: 12),
+          _FormField(
+            controller: _city,
+            label: lbl('city', 'City'),
+            icon: Icons.location_city_outlined,
+          ),
+        ],
+        if (vis('notes')) ...[
+          const SizedBox(height: 12),
+          _FormField(
             controller: _notes,
-            label: 'Notes',
+            label: lbl('notes', 'Notes'),
             icon: Icons.sticky_note_2_outlined,
-            maxLines: 2),
-        const SizedBox(height: 16),
-        GestureDetector(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            setState(() => _addGstDetails = !_addGstDetails);
-          },
-          behavior: HitTestBehavior.opaque,
-          child: Row(
-            children: [
-              Icon(
+            maxLines: 2,
+          ),
+        ],
+        if (vis('company_name') || vis('gstin') || vis('state')) ...[
+          const SizedBox(height: 16),
+          GestureDetector(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              setState(() => _addGstDetails = !_addGstDetails);
+            },
+            behavior: HitTestBehavior.opaque,
+            child: Row(
+              children: [
+                Icon(
                   _addGstDetails
                       ? Icons.check_box
                       : Icons.check_box_outline_blank,
                   size: 20,
                   color:
-                      _addGstDetails ? AppColors.terra : context.palette.ink30),
-              const SizedBox(width: 10),
-              const Text('Add GST invoice details',
-                  style: AppTypography.bodyMd),
-            ],
+                      _addGstDetails ? AppColors.terra : context.palette.ink30,
+                ),
+                const SizedBox(width: 10),
+                const Text('Add GST invoice details',
+                    style: AppTypography.bodyMd),
+              ],
+            ),
           ),
-        ),
-        if (_addGstDetails) ...[
-          const SizedBox(height: 12),
-          _FormField(
-              controller: _companyName,
-              label: 'Company name',
-              icon: Icons.business_outlined),
-          const SizedBox(height: 12),
-          _FormField(
-              controller: _gstin,
-              label: 'GSTIN',
-              icon: Icons.badge_outlined,
-              textCapitalization: TextCapitalization.characters),
-          const SizedBox(height: 12),
-          _FormField(
-              controller: _state, label: 'State', icon: Icons.map_outlined),
+          if (_addGstDetails) ...[
+            if (vis('company_name')) ...[
+              const SizedBox(height: 12),
+              _FormField(
+                controller: _companyName,
+                label: lbl('company_name', 'Company name'),
+                icon: Icons.business_outlined,
+              ),
+            ],
+            if (vis('gstin')) ...[
+              const SizedBox(height: 12),
+              _FormField(
+                controller: _gstin,
+                label: lbl('gstin', 'GSTIN'),
+                icon: Icons.badge_outlined,
+                textCapitalization: TextCapitalization.characters,
+              ),
+            ],
+            if (vis('state')) ...[
+              const SizedBox(height: 12),
+              _FormField(
+                controller: _state,
+                label: lbl('state', 'State'),
+                icon: Icons.map_outlined,
+              ),
+            ],
+          ],
+        ],
+        if (canShowFull) ...[
+          const SizedBox(height: 16),
+          GestureDetector(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              setState(() => _showProfile = !_showProfile);
+            },
+            behavior: HitTestBehavior.opaque,
+            child: Row(
+              children: [
+                Icon(
+                  _showProfile ? Icons.expand_less : Icons.expand_more,
+                  size: 20,
+                  color: context.palette.ink50,
+                ),
+                const SizedBox(width: 6),
+                const Text('Guest profile & extra details',
+                    style: AppTypography.bodyMd),
+              ],
+            ),
+          ),
+          if (_showProfile) ...[
+            if (vis('dob')) ...[
+              const SizedBox(height: 12),
+              _FormField(
+                controller: _dob,
+                label: lbl('dob', 'Date of Birth (YYYY-MM-DD)'),
+                icon: Icons.cake_outlined,
+                keyboardType: TextInputType.datetime,
+              ),
+            ],
+            if (vis('anniversary')) ...[
+              const SizedBox(height: 12),
+              _FormField(
+                controller: _anniversary,
+                label: lbl('anniversary', 'Anniversary (YYYY-MM-DD)'),
+                icon: Icons.favorite_outline,
+                keyboardType: TextInputType.datetime,
+              ),
+            ],
+            if (vis('tags')) ...[
+              const SizedBox(height: 12),
+              _FormField(
+                controller: _tags,
+                label: lbl('tags', 'Tags (comma separated)'),
+                icon: Icons.label_outline,
+              ),
+            ],
+            if (vis('preferences')) ...[
+              const SizedBox(height: 12),
+              _FormField(
+                controller: _prefFood,
+                label: lbl('preferences', 'Food preference (veg/jain/etc)'),
+                icon: Icons.restaurant_outlined,
+              ),
+              const SizedBox(height: 12),
+              _FormField(
+                controller: _prefAllergies,
+                label: 'Allergies',
+                icon: Icons.warning_amber_outlined,
+              ),
+              const SizedBox(height: 12),
+              _FormField(
+                controller: _prefNotes,
+                label: 'Seating / other preferences',
+                icon: Icons.chair_outlined,
+              ),
+            ],
+            if (vis('id_type')) ...[
+              const SizedBox(height: 12),
+              AppInputBox(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _idType,
+                    isExpanded: true,
+                    hint: Text(lbl('id_type', 'ID type')),
+                    items: const [
+                      DropdownMenuItem(value: 'aadhaar', child: Text('Aadhaar')),
+                      DropdownMenuItem(value: 'pan', child: Text('PAN')),
+                      DropdownMenuItem(
+                          value: 'passport', child: Text('Passport')),
+                      DropdownMenuItem(
+                          value: 'driving_licence',
+                          child: Text('Driving Licence')),
+                      DropdownMenuItem(
+                          value: 'voter_id', child: Text('Voter ID')),
+                      DropdownMenuItem(value: 'other', child: Text('Other')),
+                    ],
+                    onChanged: (v) => setState(() => _idType = v),
+                  ),
+                ),
+              ),
+            ],
+            if (vis('id_number')) ...[
+              const SizedBox(height: 12),
+              _FormField(
+                controller: _idNumber,
+                label: lbl('id_number', 'ID number'),
+                icon: Icons.credit_card_outlined,
+                textCapitalization: TextCapitalization.characters,
+              ),
+            ],
+            if (vis('nationality')) ...[
+              const SizedBox(height: 12),
+              _FormField(
+                controller: _nationality,
+                label: lbl('nationality', 'Nationality'),
+                icon: Icons.public_outlined,
+              ),
+            ],
+            if (flags.loyalty && !_isEditing) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _FormField(
+                      controller: _referrerPhone,
+                      label: 'Referred by (phone)',
+                      icon: Icons.group_add_outlined,
+                      keyboardType: TextInputType.phone,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  LiquidSecondaryButton(
+                    label: _referrerBusy ? '...' : 'Find',
+                    onPressed: _referrerBusy ? null : _lookupReferrer,
+                  ),
+                ],
+              ),
+              if (_referredByLabel != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  _referredByLabel!,
+                  style: AppTypography.caption.copyWith(
+                    color: _referredByCustomerId != null
+                        ? context.palette.successText
+                        : context.palette.ink50,
+                  ),
+                ),
+              ],
+            ],
+          ],
         ],
         if (_createError != null) ...[
           const SizedBox(height: 12),
-          Text(_createError!,
-              style: AppTypography.caption
-                  .copyWith(color: context.palette.dangerText)),
+          Text(
+            _createError!,
+            style: AppTypography.caption
+                .copyWith(color: context.palette.dangerText),
+          ),
         ],
         if (_creating) ...[
           const SizedBox(height: 16),

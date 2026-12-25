@@ -217,6 +217,9 @@ class ServerOrder {
   final String? createdBy;
   final String? customerId;
   final String? customerName;
+  final String? customerDob;
+  final String? customerAnniversary;
+  final String? customerPreferences;
   final List<ServerOrderItem> items;
   final List<ServerBill> bills;
   final List<ServerOrderCoGuest> coGuests;
@@ -263,6 +266,9 @@ class ServerOrder {
     this.createdBy,
     this.customerId,
     this.customerName,
+    this.customerDob,
+    this.customerAnniversary,
+    this.customerPreferences,
     this.orderType,
     this.personsCount,
     this.fulfillmentType,
@@ -307,6 +313,9 @@ class ServerOrder {
       createdBy: optionalStringAny(m, <String>['created_by', 'operator_id']),
       customerId: optionalString(m, 'customer_id'),
       customerName: optionalString(m, 'customer_name'),
+      customerDob: optionalString(m, 'customer_dob'),
+      customerAnniversary: optionalString(m, 'customer_anniversary'),
+      customerPreferences: optionalString(m, 'customer_preferences'),
       orderType: optionalString(m, 'order_type'),
       personsCount: optionalInt(m, 'persons_count'),
       fulfillmentType: FulfillmentType.fromWire(m['fulfillment_type']),

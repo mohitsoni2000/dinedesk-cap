@@ -101,6 +101,7 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
 
   bool _creating = false;
   String? _createError;
+  Map<String, bool> _hadInitialValue = const <String, bool>{};
 
   bool get _isEditing => widget.editCustomer != null;
 
@@ -122,8 +123,8 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
     _state.text = customer['state']?.toString() ?? '';
     _dob.text = customer['dob']?.toString() ?? '';
     _anniversary.text = customer['anniversary']?.toString() ?? '';
-    _tags.text = customer['tags']?.toString() ?? '';
-    _idType = customer['id_type']?.toString();
+    _tags.text = formatCustomerTagsForInput(customer['tags']);
+    _idType = normalizeCustomerIdType(customer['id_type']);
     _nationality.text = customer['nationality']?.toString() ?? '';
     _referredByCustomerId = customer['referred_by_customer_id']?.toString();
 
@@ -142,6 +143,25 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
         }
       } catch (_) {}
     }
+
+    _hadInitialValue = <String, bool>{
+      'phone': _phone.text.trim().isNotEmpty,
+      'email': _email.text.trim().isNotEmpty,
+      'address': _address.text.trim().isNotEmpty,
+      'city': _city.text.trim().isNotEmpty,
+      'notes': _notes.text.trim().isNotEmpty,
+      'company_name': _companyName.text.trim().isNotEmpty,
+      'gstin': _gstin.text.trim().isNotEmpty,
+      'state': _state.text.trim().isNotEmpty,
+      'dob': _dob.text.trim().isNotEmpty,
+      'anniversary': _anniversary.text.trim().isNotEmpty,
+      'tags': _tags.text.trim().isNotEmpty,
+      'preferences': _prefFood.text.trim().isNotEmpty ||
+          _prefAllergies.text.trim().isNotEmpty ||
+          _prefNotes.text.trim().isNotEmpty,
+      'id_type': _idType != null && _idType!.isNotEmpty,
+      'nationality': _nationality.text.trim().isNotEmpty,
+    };
 
     _addGstDetails = _companyName.text.isNotEmpty ||
         _gstin.text.isNotEmpty ||
@@ -276,14 +296,21 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
       if (!mounted) return;
       if (createResp['kind'] == 'error') {
         // Non-phone mandatory field rules blocked quick-create; open full form prefilled.
+        final msg = createResp['message']?.toString() ??
+            'Fill required details to continue';
+        final lowerMsg = msg.toLowerCase();
         setState(() {
           _quickBusy = false;
           _phone.text = digits;
           _name.text = 'Guest $suffix';
           _showCreate = true;
           _showProfile = true;
-          _createError = createResp['message']?.toString() ??
-              'Fill required details to continue';
+          if (lowerMsg.contains('company') ||
+              lowerMsg.contains('gstin') ||
+              lowerMsg.contains('state')) {
+            _addGstDetails = true;
+          }
+          _createError = msg;
         });
         return;
       }
@@ -419,13 +446,15 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
       role: role,
       roleRulesEnabled: flags.customerRoleFieldRules,
       phoneFlagOn: flags.requireCustomerPhone,
+      ignoreEmptyIdNumber: editing,
     );
     if (mandatoryErr != null) {
+      final lowerErr = mandatoryErr.toLowerCase();
       setState(() {
         _showProfile = true;
-        if (mandatoryErr.contains('Company') ||
-            mandatoryErr.contains('GSTIN') ||
-            mandatoryErr.contains('State')) {
+        if (lowerErr.contains('company') ||
+            lowerErr.contains('gstin') ||
+            lowerErr.contains('state')) {
           _addGstDetails = true;
         }
         _createError = mandatoryErr;
@@ -436,11 +465,15 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
     if (flags.customerSmartValidation) {
       final smartErr = CustomerFieldRules.validateSmartFormats(values);
       if (smartErr != null) {
+        final lowerErr = smartErr.toLowerCase();
         setState(() {
-          if (smartErr.contains('Birth') ||
-              smartErr.contains('Anniversary') ||
-              smartErr.contains('Aadhaar') ||
-              smartErr.contains('PAN')) {
+          if (lowerErr.contains('gstin')) {
+            _addGstDetails = true;
+          }
+          if (lowerErr.contains('birth') ||
+              lowerErr.contains('anniversary') ||
+              lowerErr.contains('aadhaar') ||
+              lowerErr.contains('pan')) {
             _showProfile = true;
           }
           _createError = smartErr;
@@ -456,32 +489,55 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
     HapticFeedback.mediumImpact();
 
     final prefs = _collectPreferences();
+    final cleanTags = formatCustomerTagsForInput(_tags.text);
+    void putString(Map<String, dynamic> target, String key, String value) {
+      final trimmed = value.trim();
+      if (trimmed.isNotEmpty) {
+        target[key] = trimmed;
+      } else if (editing && _hadInitialValue[key] == true) {
+        target[key] = '';
+      }
+    }
+
+    void putNullable(Map<String, dynamic> target, String key, String? value) {
+      final trimmed = value?.trim() ?? '';
+      if (trimmed.isNotEmpty) {
+        target[key] = trimmed;
+      } else if (editing && _hadInitialValue[key] == true) {
+        target[key] = null;
+      }
+    }
+
     final data = <String, dynamic>{
       if (editing) 'customer_id': widget.editCustomer?['id']?.toString(),
       'name': name,
-      if (_phone.text.trim().isNotEmpty) 'phone': _phone.text.trim(),
-      if (_email.text.trim().isNotEmpty) 'email': _email.text.trim(),
-      if (_address.text.trim().isNotEmpty) 'address': _address.text.trim(),
-      if (_city.text.trim().isNotEmpty) 'city': _city.text.trim(),
-      if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
-      if (_addGstDetails && _companyName.text.trim().isNotEmpty)
-        'company_name': _companyName.text.trim(),
-      if (_addGstDetails && _gstin.text.trim().isNotEmpty)
-        'gstin': _gstin.text.trim(),
-      if (_addGstDetails && _state.text.trim().isNotEmpty)
-        'state': _state.text.trim(),
-      if (_dob.text.trim().isNotEmpty) 'dob': _dob.text.trim(),
-      if (_anniversary.text.trim().isNotEmpty)
-        'anniversary': _anniversary.text.trim(),
-      if (_tags.text.trim().isNotEmpty) 'tags': _tags.text.trim(),
-      if (prefs.isNotEmpty) 'preferences': prefs,
-      if (_idType != null && _idType!.isNotEmpty) 'id_type': _idType,
-      if (_idNumber.text.trim().isNotEmpty) 'id_number': _idNumber.text.trim(),
-      if (_nationality.text.trim().isNotEmpty)
-        'nationality': _nationality.text.trim(),
-      if (_referredByCustomerId != null && _referredByCustomerId!.isNotEmpty)
-        'referred_by_customer_id': _referredByCustomerId,
     };
+    putString(data, 'phone', _phone.text);
+    putString(data, 'email', _email.text);
+    putString(data, 'address', _address.text);
+    putString(data, 'city', _city.text);
+    putString(data, 'notes', _notes.text);
+    putString(data, 'company_name', _addGstDetails ? _companyName.text : '');
+    putString(data, 'gstin', _addGstDetails ? _gstin.text : '');
+    putString(data, 'state', _addGstDetails ? _state.text : '');
+    putNullable(data, 'dob', _dob.text);
+    putNullable(data, 'anniversary', _anniversary.text);
+    putNullable(data, 'tags', cleanTags);
+    if (prefs.isNotEmpty) {
+      data['preferences'] = prefs;
+    } else if (editing && _hadInitialValue['preferences'] == true) {
+      data['preferences'] = null;
+    }
+    putNullable(data, 'id_type', _idType);
+    // Desk strips guest ID numbers on Crew reads; only send id_number when the
+    // operator actually typed one so blanks never overwrite the stored ID.
+    if (_idNumber.text.trim().isNotEmpty) {
+      data['id_number'] = _idNumber.text.trim();
+    }
+    putNullable(data, 'nationality', _nationality.text);
+    if (_referredByCustomerId != null && _referredByCustomerId!.isNotEmpty) {
+      data['referred_by_customer_id'] = _referredByCustomerId;
+    }
 
     final event = editing ? 'customer:update' : 'customer:create';
     final socket = ref.read(socketServiceProvider);
@@ -1006,36 +1062,58 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
             ],
             if (vis('id_type')) ...[
               const SizedBox(height: 12),
-              AppInputBox(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: _idType,
-                    isExpanded: true,
-                    hint: Text(lbl('id_type', 'ID type')),
-                    items: const [
-                      DropdownMenuItem(value: 'aadhaar', child: Text('Aadhaar')),
-                      DropdownMenuItem(value: 'pan', child: Text('PAN')),
-                      DropdownMenuItem(
-                          value: 'passport', child: Text('Passport')),
-                      DropdownMenuItem(
-                          value: 'driving_licence',
-                          child: Text('Driving Licence')),
-                      DropdownMenuItem(
-                          value: 'voter_id', child: Text('Voter ID')),
-                      DropdownMenuItem(value: 'other', child: Text('Other')),
-                    ],
-                    onChanged: (v) => setState(() => _idType = v),
+              Row(
+                children: [
+                  Expanded(
+                    child: AppInputBox(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 2),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: (_idType != null && _idType!.isNotEmpty)
+                              ? _idType
+                              : null,
+                          isExpanded: true,
+                          hint: Text(lbl('id_type', 'ID type')),
+                          items: [
+                            for (final opt in kCustomerIdTypeOptions)
+                              DropdownMenuItem(
+                                value: opt.value,
+                                child: Text(opt.label),
+                              ),
+                            if (_idType != null &&
+                                _idType!.isNotEmpty &&
+                                !kCustomerIdTypeOptions
+                                    .any((o) => o.value == _idType))
+                              DropdownMenuItem(
+                                value: _idType,
+                                child: Text(_idType!),
+                              ),
+                          ],
+                          onChanged: (v) => setState(() => _idType = v),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                  if (_idType != null && _idType!.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    IconButton(
+                      tooltip: 'Clear ID type',
+                      icon: Icon(Icons.close,
+                          size: 18, color: context.palette.ink50),
+                      onPressed: () => setState(() => _idType = null),
+                    ),
+                  ],
+                ],
               ),
             ],
             if (vis('id_number')) ...[
               const SizedBox(height: 12),
               _FormField(
                 controller: _idNumber,
-                label: lbl('id_number', 'ID number'),
+                label: _isEditing
+                    ? 'ID number (leave blank to keep existing)'
+                    : lbl('id_number', 'ID number'),
                 icon: Icons.credit_card_outlined,
                 textCapitalization: TextCapitalization.characters,
               ),

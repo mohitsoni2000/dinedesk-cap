@@ -111,6 +111,7 @@ class FeatureFlags {
   final bool customerSmartValidation;
   final bool guestPreferencesBanner;
   final bool loyalty;
+  final bool loyaltySlabRules;
   final bool requireCustomerPhone;
 
   const FeatureFlags({
@@ -215,6 +216,7 @@ class FeatureFlags {
     this.customerSmartValidation = false,
     this.guestPreferencesBanner = false,
     this.loyalty = false,
+    this.loyaltySlabRules = false,
     this.requireCustomerPhone = false,
   });
 
@@ -359,6 +361,7 @@ class FeatureFlags {
       customerSmartValidation: flag('flag_customer_smart_validation'),
       guestPreferencesBanner: flag('flag_guest_preferences_banner'),
       loyalty: flag('flag_loyalty'),
+      loyaltySlabRules: flag('flag_loyalty_slab_rules'),
       requireCustomerPhone: flag('flag_require_customer_phone'),
     );
   }

@@ -29,6 +29,7 @@ import '../widgets/token_badge.dart';
 import '../widgets/discount_sheet.dart';
 import '../widgets/coupon_sheet.dart';
 import '../widgets/offers_sheet.dart';
+import '../widgets/redeem_points_sheet.dart';
 
 class OrderDetailScreen extends ConsumerStatefulWidget {
   final String orderId;
@@ -127,10 +128,25 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
         .pickAndLinkCustomer(context, orderId: order.orderId);
   }
 
+  Future<void> _redeemPoints(HistoryOrder order) async {
+    final customerId = order.customerId;
+    if (customerId == null || customerId.isEmpty) return;
+    await RedeemPointsSheet.show(
+      context,
+      orderId: order.orderId,
+      customerId: customerId,
+      customerName: order.customerName,
+    );
+  }
+
   Future<void> _addCoGuest(HistoryOrder order) async {
-    await ref
-        .read(customerLinkServiceProvider)
-        .addCoGuest(context, orderId: order.orderId);
+    final isAdmin =
+        (ref.read(operatorProvider)?.role ?? '').toLowerCase() == 'admin';
+    await ref.read(customerLinkServiceProvider).addCoGuest(
+          context,
+          orderId: order.orderId,
+          allowBlacklistOverride: isAdmin,
+        );
   }
 
   Future<void> _removeCoGuest(HistoryOrder order, String customerId) async {
@@ -846,41 +862,86 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                       ],
                       // Changing the customer needs its own permission on the
                       // desk (customer:link_order), not just the module.
-                      if (flags.customers && flags.customerLink) ...[
-                        AppCard(
-                          onTap: () => _linkCustomer(order),
-                          child: Row(
-                            children: [
-                              Icon(
-                                _hasLinkedCustomer(order)
-                                    ? Icons.person
-                                    : Icons.person_add_outlined,
-                                color: _hasLinkedCustomer(order)
-                                    ? context.palette.terraText
-                                    : context.palette.ink70,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: _hasLinkedCustomer(order)
-                                    ? Text(
-                                        order.customerName?.isNotEmpty == true
-                                            ? order.customerName!
-                                            : 'Customer',
-                                        style: AppTypography.bodyMd.copyWith(
-                                            fontWeight: FontWeight.w600),
-                                      )
-                                    : const Text('Link Customer',
-                                        style: AppTypography.bodyMd),
-                              ),
-                              Icon(Icons.chevron_right,
-                                  color: context.palette.ink30, size: 18),
-                            ],
+                      if (flags.customers) ...[
+                        if (flags.customerLink) ...[
+                          AppCard(
+                            onTap: () => _linkCustomer(order),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  _hasLinkedCustomer(order)
+                                      ? Icons.person
+                                      : Icons.person_add_outlined,
+                                  color: _hasLinkedCustomer(order)
+                                      ? context.palette.terraText
+                                      : context.palette.ink70,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _hasLinkedCustomer(order)
+                                      ? Text(
+                                          order.customerName?.isNotEmpty == true
+                                              ? order.customerName!
+                                              : 'Customer',
+                                          style: AppTypography.bodyMd.copyWith(
+                                              fontWeight: FontWeight.w600),
+                                        )
+                                      : const Text('Link Customer',
+                                          style: AppTypography.bodyMd),
+                                ),
+                                Icon(Icons.chevron_right,
+                                    color: context.palette.ink30, size: 18),
+                              ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 10),
+                          const SizedBox(height: 10),
+                        ],
+                        if (flags.loyalty &&
+                            _hasLinkedCustomer(order) &&
+                            !isDeskOffline(ref) &&
+                            !_paymentCollected &&
+                            order.status != OrderStatus.paid &&
+                            order.status != OrderStatus.cancelled) ...[
+                          AppCard(
+                            onTap: () => _redeemPoints(order),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.stars_rounded,
+                                  color: context.palette.terraText,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'Redeem Loyalty Points',
+                                    style: AppTypography.bodyMd.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  'No OTP',
+                                  style: AppTypography.micro.copyWith(
+                                    color: context.palette.ink50,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(Icons.chevron_right,
+                                    color: context.palette.ink30, size: 18),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
                         _TableCoGuestsCard(
                           order: order,
+                          canEdit: flags.customerLink &&
+                              !isDeskOffline(ref) &&
+                              !_paymentCollected &&
+                              order.status != OrderStatus.paid &&
+                              order.status != OrderStatus.cancelled,
                           showPreferencesBanner: flags.guestPreferencesBanner,
                           onAddGuest: () => _addCoGuest(order),
                           onRemoveGuest: (customerId) =>
@@ -1398,12 +1459,14 @@ class _StatusBadge extends StatelessWidget {
 
 class _TableCoGuestsCard extends StatelessWidget {
   final HistoryOrder order;
+  final bool canEdit;
   final bool showPreferencesBanner;
   final VoidCallback onAddGuest;
   final ValueChanged<String> onRemoveGuest;
 
   const _TableCoGuestsCard({
     required this.order,
+    required this.canEdit,
     required this.showPreferencesBanner,
     required this.onAddGuest,
     required this.onRemoveGuest,
@@ -1422,6 +1485,23 @@ class _TableCoGuestsCard extends StatelessWidget {
 
     final specialAlerts = <String>[];
     final prefAlerts = <String>[];
+    if (hasPrimary) {
+      final pName = order.customerName?.isNotEmpty == true
+          ? order.customerName!
+          : 'Primary Guest';
+      if (isSpecialDayTodayIst(order.customerDob)) {
+        specialAlerts.add('Birthday: $pName');
+      }
+      if (isSpecialDayTodayIst(order.customerAnniversary)) {
+        specialAlerts.add('Anniversary: $pName');
+      }
+      if (showPreferencesBanner) {
+        final tags = extractGuestPreferenceTags(order.customerPreferences);
+        if (tags.isNotEmpty) {
+          prefAlerts.add('$pName: ${tags.join(' · ')}');
+        }
+      }
+    }
     for (final cg in coGuests) {
       if (isSpecialDayTodayIst(cg.dob)) {
         specialAlerts.add('Birthday: ${cg.name}');
@@ -1435,6 +1515,13 @@ class _TableCoGuestsCard extends StatelessWidget {
           prefAlerts.add('${cg.name}: ${tags.join(' · ')}');
         }
       }
+    }
+
+    if (!canEdit &&
+        coGuests.isEmpty &&
+        specialAlerts.isEmpty &&
+        prefAlerts.isEmpty) {
+      return const SizedBox.shrink();
     }
 
     return AppCard(
@@ -1454,32 +1541,33 @@ class _TableCoGuestsCard extends StatelessWidget {
                   ),
                 ),
               ),
-              GestureDetector(
-                onTap: onAddGuest,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: palette.terraSoft,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: palette.terraBorder),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.add, size: 14, color: palette.terraText),
-                      const SizedBox(width: 2),
-                      Text(
-                        'Add Guest',
-                        style: AppTypography.micro.copyWith(
-                          color: palette.terraText,
-                          fontWeight: FontWeight.w600,
+              if (canEdit)
+                GestureDetector(
+                  onTap: onAddGuest,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: palette.terraSoft,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: palette.terraBorder),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.add, size: 14, color: palette.terraText),
+                        const SizedBox(width: 2),
+                        Text(
+                          'Add Guest',
+                          style: AppTypography.micro.copyWith(
+                            color: palette.terraText,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
           if (coGuests.isNotEmpty) ...[
@@ -1534,18 +1622,20 @@ class _TableCoGuestsCard extends StatelessWidget {
                           ),
                         ),
                       ],
-                      const SizedBox(width: 4),
-                      GestureDetector(
-                        onTap: () => onRemoveGuest(cg.customerId),
-                        child: Icon(Icons.close,
-                            size: 14, color: palette.ink50),
-                      ),
+                      if (canEdit) ...[
+                        const SizedBox(width: 4),
+                        GestureDetector(
+                          onTap: () => onRemoveGuest(cg.customerId),
+                          child: Icon(Icons.close,
+                              size: 14, color: palette.ink50),
+                        ),
+                      ],
                     ],
                   ),
                 );
               }).toList(),
             ),
-          ] else ...[
+          ] else if (canEdit) ...[
             const SizedBox(height: 6),
             Text(
               'Optional — tap Add Guest to link companions on this table',

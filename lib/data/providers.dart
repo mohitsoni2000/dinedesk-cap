@@ -538,6 +538,9 @@ class HistoryOrder {
   final String? createdBy;
   final String? customerId;
   final String? customerName;
+  final String? customerDob;
+  final String? customerAnniversary;
+  final String? customerPreferences;
 
   /// A counter order's token (`T-07`); null for table and room orders.
   final String? tokenLabel;
@@ -560,6 +563,9 @@ class HistoryOrder {
     this.createdBy,
     this.customerId,
     this.customerName,
+    this.customerDob,
+    this.customerAnniversary,
+    this.customerPreferences,
     this.tokenLabel,
     this.tokenStatus,
     this.fulfillmentType,
@@ -572,6 +578,9 @@ class HistoryOrder {
     OrderStatus? status,
     Object? customerId = _absent,
     Object? customerName = _absent,
+    Object? customerDob = _absent,
+    Object? customerAnniversary = _absent,
+    Object? customerPreferences = _absent,
     Object? personsCount = _absent,
     List<ServerOrderCoGuest>? coGuests,
   }) =>
@@ -592,6 +601,14 @@ class HistoryOrder {
         customerName: customerName == _absent
             ? this.customerName
             : customerName as String?,
+        customerDob:
+            customerDob == _absent ? this.customerDob : customerDob as String?,
+        customerAnniversary: customerAnniversary == _absent
+            ? this.customerAnniversary
+            : customerAnniversary as String?,
+        customerPreferences: customerPreferences == _absent
+            ? this.customerPreferences
+            : customerPreferences as String?,
         tokenLabel: tokenLabel,
         tokenStatus: tokenStatus,
         fulfillmentType: fulfillmentType,

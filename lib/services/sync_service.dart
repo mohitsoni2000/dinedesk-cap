@@ -660,8 +660,10 @@ class SyncService {
     _ref.read(offlineResumedProvider.notifier).state = false;
     _ref.read(forceDisconnectedProvider.notifier).state = true;
     _ref.read(isAuthenticatedProvider.notifier).state = false;
-    // The cached identity must not outlive the revocation either.
+    // The cached identity and desk-specific field rules must not outlive the revocation either.
     _ref.read(operatorProvider.notifier).state = null;
+    _ref.read(customerFieldRulesProvider.notifier).state =
+        const CustomerFieldRules();
     _ref.read(connectionProvider.notifier).state = ConnectionStatus(
       online: false,
       label: reason == 'token_revoked'
@@ -1233,7 +1235,10 @@ class SyncService {
 
     _adoptLive(order, markBilled: markTableBilled);
 
-    if (includeHistory && order.itemCount > 0) {
+    if (includeHistory &&
+        (order.itemCount > 0 ||
+            order.coGuests.isNotEmpty ||
+            _ref.read(historyProvider).any((h) => h.orderId == order.id))) {
       _upsertHistory(_serverOrderToHistory(order));
     }
   }
@@ -1444,6 +1449,8 @@ class SyncService {
     _ordersSaveTimer = null;
     _liveSyncApplied = false;
     _lastSessionWrite = null;
+    _ref.read(customerFieldRulesProvider.notifier).state =
+        const CustomerFieldRules();
   }
 
   void unregisterListeners() {
@@ -1648,6 +1655,9 @@ class SyncService {
       createdBy: so.createdBy,
       customerId: so.customerId,
       customerName: so.customerName,
+      customerDob: so.customerDob,
+      customerAnniversary: so.customerAnniversary,
+      customerPreferences: so.customerPreferences,
       tokenLabel: token?.label,
       tokenStatus: token?.status,
       fulfillmentType: so.fulfillmentType,

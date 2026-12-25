@@ -53,6 +53,55 @@ const List<String> kCustomerExtraFieldKeys = <String>[
   'anniversary',
 ];
 
+const List<({String value, String label})> kCustomerIdTypeOptions =
+    <({String value, String label})>[
+  (value: 'aadhaar', label: 'Aadhaar'),
+  (value: 'pan', label: 'PAN'),
+  (value: 'passport', label: 'Passport'),
+  (value: 'driving_licence', label: 'Driving Licence'),
+  (value: 'voter_id', label: 'Voter ID'),
+  (value: 'other', label: 'Other'),
+];
+
+String? normalizeCustomerIdType(dynamic raw) {
+  final s = raw?.toString().trim();
+  if (s == null || s.isEmpty) return null;
+  final lower = s.toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
+  if (lower == 'driving_license' || lower == 'dl') return 'driving_licence';
+  if (lower == 'aadhar') return 'aadhaar';
+  if (kCustomerIdTypeOptions.any((o) => o.value == lower)) return lower;
+  return s;
+}
+
+String formatCustomerTagsForInput(dynamic raw) {
+  if (raw == null) return '';
+  Iterable<String> parts;
+  if (raw is List) {
+    parts = raw.expand((e) => (e?.toString() ?? '').split(','));
+  } else {
+    final s = raw.toString().trim();
+    if (s.isEmpty) return '';
+    try {
+      final decoded = jsonDecode(s);
+      if (decoded is List) {
+        parts = decoded.expand((e) => (e?.toString() ?? '').split(','));
+      } else {
+        parts = s.split(',');
+      }
+    } catch (_) {
+      parts = s.split(',');
+    }
+  }
+  return parts.map((e) => e.trim()).where((e) => e.isNotEmpty).join(', ');
+}
+
+bool _hasNonEmptyTags(dynamic val) => formatCustomerTagsForInput(val).isNotEmpty;
+
+String _todayIsoIst() {
+  final ist = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
+  return '${ist.year.toString().padLeft(4, '0')}-${ist.month.toString().padLeft(2, '0')}-${ist.day.toString().padLeft(2, '0')}';
+}
+
 class RoleFieldOverride {
   final Map<String, bool> mandatory;
   final Map<String, bool> visible;
@@ -176,6 +225,7 @@ class CustomerFieldRules {
     String? role,
     bool roleRulesEnabled = false,
     bool phoneFlagOn = false,
+    bool ignoreEmptyIdNumber = false,
   }) {
     final missing = <String>[];
     for (final key in kCustomerMandatoryFieldKeys) {
@@ -190,6 +240,19 @@ class CustomerFieldRules {
         final digits = (val?.toString() ?? '').replaceAll(RegExp(r'\D'), '');
         if (digits.length < 10) {
           return 'A valid 10-digit mobile number is required';
+        }
+        continue;
+      }
+      if (key == 'id_number' &&
+          ignoreEmptyIdNumber &&
+          (val == null || val.toString().trim().isEmpty)) {
+        // Desk strips guest ID numbers from Crew payloads; an untouched blank
+        // input on edit preserves whatever is already on file server-side.
+        continue;
+      }
+      if (key == 'tags') {
+        if (!_hasNonEmptyTags(val)) {
+          missing.add(kCustomerFieldLabels[key] ?? key);
         }
         continue;
       }
@@ -209,7 +272,10 @@ class CustomerFieldRules {
     return null;
   }
 
-  static String? validateSmartFormats(Map<String, dynamic> values) {
+  static String? validateSmartFormats(
+    Map<String, dynamic> values, {
+    String? todayIsoOverride,
+  }) {
     final email = (values['email']?.toString() ?? '').trim();
     if (email.isNotEmpty &&
         !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(email)) {
@@ -221,9 +287,7 @@ class CustomerFieldRules {
             .hasMatch(gstin)) {
       return 'Enter a valid 15-character GSTIN';
     }
-    final today = DateTime.now();
-    final todayIso =
-        '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+    final todayIso = todayIsoOverride ?? _todayIsoIst();
     final dob = (values['dob']?.toString() ?? '').trim();
     if (RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(dob) &&
         dob.substring(0, 10).compareTo(todayIso) > 0) {
@@ -251,29 +315,35 @@ class CustomerFieldRules {
 }
 
 /// Parses a JSON preferences string or map into readable alert tags.
-List<String> extractGuestPreferenceTags(String? raw) {
-  if (raw == null || raw.trim().isEmpty) return const <String>[];
-  try {
-    final decoded = jsonDecode(raw);
-    if (decoded is! Map) return const <String>[];
-    final out = <String>[];
-    String? pick(String k) {
-      final v = decoded[k]?.toString().trim();
-      return (v != null && v.isNotEmpty) ? v : null;
+List<String> extractGuestPreferenceTags(dynamic raw) {
+  if (raw == null) return const <String>[];
+  Map<dynamic, dynamic>? decoded;
+  if (raw is Map) {
+    decoded = raw;
+  } else if (raw is String && raw.trim().isNotEmpty) {
+    try {
+      final parsed = jsonDecode(raw);
+      if (parsed is Map) decoded = parsed;
+    } catch (_) {
+      return const <String>[];
     }
-
-    final allergies = pick('allergies');
-    if (allergies != null) out.add('Allergy: $allergies');
-    final food = pick('food');
-    if (food != null) out.add(food);
-    final room = pick('room');
-    if (room != null) out.add('Pref: $room');
-    final notes = pick('notes');
-    if (notes != null) out.add(notes);
-    return out;
-  } catch (_) {
-    return const <String>[];
   }
+  if (decoded == null) return const <String>[];
+  final out = <String>[];
+  String? pick(String k) {
+    final v = decoded![k]?.toString().trim();
+    return (v != null && v.isNotEmpty) ? v : null;
+  }
+
+  final allergies = pick('allergies');
+  if (allergies != null) out.add('Allergy: $allergies');
+  final food = pick('food');
+  if (food != null) out.add(food);
+  final room = pick('room');
+  if (room != null) out.add('Pref: $room');
+  final notes = pick('notes');
+  if (notes != null) out.add(notes);
+  return out;
 }
 
 /// Returns true when `raw` (YYYY-MM-DD or DD/MM/YYYY) matches today in IST.

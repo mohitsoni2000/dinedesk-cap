@@ -10,6 +10,10 @@ const List<String> kCustomerMandatoryFieldKeys = <String>[
   'gstin',
   'dob',
   'anniversary',
+  'gender',
+  'acquisition_source',
+  'preferred_channel',
+  'preferred_language',
   'id_type',
   'id_number',
   'nationality',
@@ -28,6 +32,10 @@ const Map<String, String> kCustomerFieldLabels = <String, String>{
   'gstin': 'GSTIN',
   'dob': 'Date of Birth',
   'anniversary': 'Anniversary',
+  'gender': 'Gender',
+  'acquisition_source': 'Acquisition Source',
+  'preferred_channel': 'Preferred Channel',
+  'preferred_language': 'Preferred Language',
   'id_type': 'ID Type',
   'id_number': 'ID Number',
   'nationality': 'Nationality',
@@ -38,11 +46,76 @@ const Map<String, String> kCustomerFieldLabels = <String, String>{
 
 const List<String> kCustomerProfileFieldKeys = <String>[
   'tags',
+  'gender',
+  'acquisition_source',
+  'preferred_channel',
+  'preferred_language',
   'preferences',
   'id_type',
   'id_number',
   'nationality',
 ];
+
+const List<({String value, String label})> kCustomerGenderOptions =
+    <({String value, String label})>[
+  (value: 'female', label: 'Female'),
+  (value: 'male', label: 'Male'),
+  (value: 'other', label: 'Other'),
+  (value: 'undisclosed', label: 'Prefer not to say'),
+];
+
+const List<({String value, String label})> kCustomerAcquisitionSourceOptions =
+    <({String value, String label})>[
+  (value: 'walk_in', label: 'Walk-in'),
+  (value: 'instagram', label: 'Instagram'),
+  (value: 'google', label: 'Google / Maps'),
+  (value: 'zomato', label: 'Zomato'),
+  (value: 'swiggy', label: 'Swiggy'),
+  (value: 'referral', label: 'Referral'),
+  (value: 'qr', label: 'Bill / Table QR'),
+  (value: 'whatsapp', label: 'WhatsApp'),
+  (value: 'event', label: 'Event / Banquet'),
+  (value: 'other', label: 'Other'),
+];
+
+const List<({String value, String label})> kCustomerPreferredChannelOptions =
+    <({String value, String label})>[
+  (value: 'whatsapp', label: 'WhatsApp'),
+  (value: 'sms', label: 'SMS'),
+  (value: 'call', label: 'Phone Call'),
+  (value: 'email', label: 'Email'),
+];
+
+const List<({String value, String label})> kCustomerPreferredLanguageOptions =
+    <({String value, String label})>[
+  (value: 'en', label: 'English'),
+  (value: 'hi', label: 'Hindi'),
+  (value: 'pa', label: 'Punjabi'),
+  (value: 'gu', label: 'Gujarati'),
+  (value: 'mr', label: 'Marathi'),
+  (value: 'ta', label: 'Tamil'),
+  (value: 'te', label: 'Telugu'),
+  (value: 'other', label: 'Other'),
+];
+
+/// Normalizes typed DOB/Anniversary inputs: accepts `YYYY-MM-DD` or year-less
+/// `DD-MM` / `MM-DD`? To stay unambiguous, accepts `YYYY-MM-DD` or `1900-MM-DD`
+/// and formats `1900-MM-DD` without the sentinel year for display.
+String formatCustomerOccasionDate(String? raw) {
+  if (raw == null || raw.trim().isEmpty) return '';
+  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(raw.trim());
+  if (m == null) return raw.trim();
+  const months = <String>[
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  final monthIdx = (int.tryParse(m.group(2)!) ?? 0) - 1;
+  final day = int.tryParse(m.group(3)!) ?? 0;
+  if (monthIdx < 0 || monthIdx >= 12 || day < 1 || day > 31) return raw.trim();
+  return m.group(1) == '1900'
+      ? '$day ${months[monthIdx]}'
+      : '$day ${months[monthIdx]} ${m.group(1)}';
+}
 
 const List<String> kCustomerExtraFieldKeys = <String>[
   'city',
@@ -133,6 +206,11 @@ class CustomerFieldRules {
   final bool operatorCanSetVip;
   final bool operatorCanSetDefaultDiscount;
   final bool operatorCanSetCreditLimit;
+  final bool marketerCanSetVip;
+  final bool marketerCanSetDefaultDiscount;
+  final bool marketerCanSetCreditLimit;
+  final bool marketerCanBulkTag;
+  final bool marketerCanExportCsv;
   final Map<String, RoleFieldOverride> roleOverrides;
   final bool enforceOnCrew;
 
@@ -141,6 +219,11 @@ class CustomerFieldRules {
     this.operatorCanSetVip = false,
     this.operatorCanSetDefaultDiscount = false,
     this.operatorCanSetCreditLimit = false,
+    this.marketerCanSetVip = false,
+    this.marketerCanSetDefaultDiscount = false,
+    this.marketerCanSetCreditLimit = false,
+    this.marketerCanBulkTag = true,
+    this.marketerCanExportCsv = false,
     this.roleOverrides = const <String, RoleFieldOverride>{},
     this.enforceOnCrew = true,
   });
@@ -169,6 +252,12 @@ class CustomerFieldRules {
       operatorCanSetDefaultDiscount:
           map['operator_can_set_default_discount'] == true,
       operatorCanSetCreditLimit: map['operator_can_set_credit_limit'] == true,
+      marketerCanSetVip: map['marketer_can_set_vip'] == true,
+      marketerCanSetDefaultDiscount:
+          map['marketer_can_set_default_discount'] == true,
+      marketerCanSetCreditLimit: map['marketer_can_set_credit_limit'] == true,
+      marketerCanBulkTag: map['marketer_can_bulk_tag'] != false,
+      marketerCanExportCsv: map['marketer_can_export_csv'] == true,
       roleOverrides: overrides,
       enforceOnCrew: map['enforce_on_crew'] != false,
     );

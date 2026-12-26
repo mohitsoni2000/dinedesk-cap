@@ -91,6 +91,12 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
   final TextEditingController _idNumber = TextEditingController();
   final TextEditingController _nationality = TextEditingController();
   String? _idType;
+  String? _gender;
+  String? _acquisitionSource;
+  String? _preferredChannel;
+  String? _preferredLanguage;
+  bool _whatsappOptOut = false;
+  bool _marketingOptIn = false;
   bool _showProfile = false;
 
   // Referral lookup (create mode when loyalty is ON)
@@ -105,9 +111,67 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
 
   bool get _isEditing => widget.editCustomer != null;
 
+  void _onPhoneChanged() {
+    if (!mounted) return;
+    final hasPhone = _phone.text.trim().isNotEmpty;
+    if (!hasPhone && _marketingOptIn) {
+      setState(() => _marketingOptIn = false);
+      return;
+    }
+    setState(() {});
+  }
+
+  Widget _buildClearableDropdown({
+    required String? value,
+    required String hint,
+    required List<({String value, String label})> options,
+    required ValueChanged<String?> onChanged,
+  }) {
+    final normalized = (value != null && value.isNotEmpty) ? value : null;
+    final hasUnknown =
+        normalized != null && !options.any((o) => o.value == normalized);
+    return Row(
+      children: [
+        Expanded(
+          child: AppInputBox(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: normalized,
+                isExpanded: true,
+                hint: Text(
+                  hint,
+                  style: AppTypography.bodyMd.copyWith(
+                    color: context.palette.ink50,
+                  ),
+                ),
+                items: [
+                  for (final opt in options)
+                    DropdownMenuItem(value: opt.value, child: Text(opt.label)),
+                  if (hasUnknown)
+                    DropdownMenuItem(value: normalized, child: Text(normalized)),
+                ],
+                onChanged: onChanged,
+              ),
+            ),
+          ),
+        ),
+        if (normalized != null) ...[
+          const SizedBox(width: 6),
+          IconButton(
+            tooltip: 'Clear $hint',
+            icon: Icon(Icons.close, size: 18, color: context.palette.ink50),
+            onPressed: () => onChanged(null),
+          ),
+        ],
+      ],
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    _phone.addListener(_onPhoneChanged);
     final customer = widget.editCustomer;
     if (customer == null) return;
 
@@ -125,6 +189,13 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
     _anniversary.text = customer['anniversary']?.toString() ?? '';
     _tags.text = formatCustomerTagsForInput(customer['tags']);
     _idType = normalizeCustomerIdType(customer['id_type']);
+    _gender = customer['gender']?.toString();
+    _acquisitionSource = customer['acquisition_source']?.toString();
+    _preferredChannel = customer['preferred_channel']?.toString();
+    _preferredLanguage = customer['preferred_language']?.toString();
+    _whatsappOptOut = customer['whatsapp_opt_out'] == 1 ||
+        customer['whatsapp_opt_out'] == true;
+    _marketingOptIn = false;
     _nationality.text = customer['nationality']?.toString() ?? '';
     _referredByCustomerId = customer['referred_by_customer_id']?.toString();
 
@@ -160,6 +231,13 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
           _prefAllergies.text.trim().isNotEmpty ||
           _prefNotes.text.trim().isNotEmpty,
       'id_type': _idType != null && _idType!.isNotEmpty,
+      'gender': _gender != null && _gender!.isNotEmpty,
+      'acquisition_source':
+          _acquisitionSource != null && _acquisitionSource!.isNotEmpty,
+      'preferred_channel':
+          _preferredChannel != null && _preferredChannel!.isNotEmpty,
+      'preferred_language':
+          _preferredLanguage != null && _preferredLanguage!.isNotEmpty,
       'nationality': _nationality.text.trim().isNotEmpty,
     };
 
@@ -169,6 +247,11 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
     _showProfile = _dob.text.isNotEmpty ||
         _anniversary.text.isNotEmpty ||
         _tags.text.isNotEmpty ||
+        (_gender != null && _gender!.isNotEmpty) ||
+        (_acquisitionSource != null && _acquisitionSource!.isNotEmpty) ||
+        (_preferredChannel != null && _preferredChannel!.isNotEmpty) ||
+        (_preferredLanguage != null && _preferredLanguage!.isNotEmpty) ||
+        _whatsappOptOut ||
         _prefFood.text.isNotEmpty ||
         _prefAllergies.text.isNotEmpty ||
         _prefNotes.text.isNotEmpty ||
@@ -182,6 +265,7 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
     _search.dispose();
     _quickPhone.dispose();
     _name.dispose();
+    _phone.removeListener(_onPhoneChanged);
     _phone.dispose();
     _email.dispose();
     _address.dispose();
@@ -411,6 +495,10 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
       'gstin': _gstin.text.trim(),
       'dob': _dob.text.trim(),
       'anniversary': _anniversary.text.trim(),
+      'gender': _gender ?? '',
+      'acquisition_source': _acquisitionSource ?? '',
+      'preferred_channel': _preferredChannel ?? '',
+      'preferred_language': _preferredLanguage ?? '',
       'id_type': _idType ?? '',
       'id_number': _idNumber.text.trim(),
       'nationality': _nationality.text.trim(),
@@ -522,7 +610,17 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
     putString(data, 'state', _addGstDetails ? _state.text : '');
     putNullable(data, 'dob', _dob.text);
     putNullable(data, 'anniversary', _anniversary.text);
+    putNullable(data, 'gender', _gender);
+    putNullable(data, 'acquisition_source', _acquisitionSource);
+    putNullable(data, 'preferred_channel', _preferredChannel);
+    putNullable(data, 'preferred_language', _preferredLanguage);
     putNullable(data, 'tags', cleanTags);
+    if (_whatsappOptOut || (editing && widget.editCustomer?['whatsapp_opt_out'] == 1)) {
+      data['whatsapp_opt_out'] = _whatsappOptOut;
+    }
+    if (_marketingOptIn && _phone.text.trim().isNotEmpty) {
+      data['marketing_opt_in'] = true;
+    }
     if (prefs.isNotEmpty) {
       data['preferences'] = prefs;
     } else if (editing && _hadInitialValue['preferences'] == true) {
@@ -1018,7 +1116,7 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
               const SizedBox(height: 12),
               _FormField(
                 controller: _dob,
-                label: lbl('dob', 'Date of Birth (YYYY-MM-DD)'),
+                label: lbl('dob', 'Date of Birth (YYYY-MM-DD, or 1900-MM-DD)'),
                 icon: Icons.cake_outlined,
                 keyboardType: TextInputType.datetime,
               ),
@@ -1027,9 +1125,82 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
               const SizedBox(height: 12),
               _FormField(
                 controller: _anniversary,
-                label: lbl('anniversary', 'Anniversary (YYYY-MM-DD)'),
+                label: lbl('anniversary', 'Anniversary (YYYY-MM-DD, or 1900-MM-DD)'),
                 icon: Icons.favorite_outline,
                 keyboardType: TextInputType.datetime,
+              ),
+            ],
+            if (vis('gender')) ...[
+              const SizedBox(height: 12),
+              _buildClearableDropdown(
+                value: _gender,
+                hint: lbl('gender', 'Gender'),
+                options: kCustomerGenderOptions,
+                onChanged: (v) => setState(() => _gender = v),
+              ),
+            ],
+            if (vis('acquisition_source')) ...[
+              const SizedBox(height: 12),
+              _buildClearableDropdown(
+                value: _acquisitionSource,
+                hint: lbl('acquisition_source', 'How did they find us?'),
+                options: kCustomerAcquisitionSourceOptions,
+                onChanged: (v) => setState(() => _acquisitionSource = v),
+              ),
+            ],
+            if (vis('preferred_channel')) ...[
+              const SizedBox(height: 12),
+              _buildClearableDropdown(
+                value: _preferredChannel,
+                hint: lbl('preferred_channel', 'Preferred channel'),
+                options: kCustomerPreferredChannelOptions,
+                onChanged: (v) => setState(() => _preferredChannel = v),
+              ),
+            ],
+            if (vis('preferred_language')) ...[
+              const SizedBox(height: 12),
+              _buildClearableDropdown(
+                value: _preferredLanguage,
+                hint: lbl('preferred_language', 'Preferred language'),
+                options: kCustomerPreferredLanguageOptions,
+                onChanged: (v) => setState(() => _preferredLanguage = v),
+              ),
+            ],
+            if (vis('marketing_opt_in')) ...[
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                activeColor: context.palette.terraText,
+                checkColor: context.palette.onTerraSoft,
+                value: _marketingOptIn,
+                onChanged: _phone.text.trim().isEmpty
+                    ? null
+                    : (v) => setState(() => _marketingOptIn = v == true),
+                title: Text(
+                  'Agrees to receive offers on WhatsApp',
+                  style: AppTypography.bodyMd.copyWith(
+                    color: _phone.text.trim().isEmpty
+                        ? context.palette.ink30
+                        : null,
+                  ),
+                ),
+                controlAffinity: ListTileControlAffinity.leading,
+              ),
+            ],
+            if (vis('whatsapp_opt_out')) ...[
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                activeColor: context.palette.terraText,
+                checkColor: context.palette.onTerraSoft,
+                value: _whatsappOptOut,
+                onChanged: (v) => setState(() => _whatsappOptOut = v == true),
+                title: const Text(
+                  'No WhatsApp messages (opted out)',
+                  style: AppTypography.bodyMd,
+                ),
+                controlAffinity: ListTileControlAffinity.leading,
               ),
             ],
             if (vis('tags')) ...[
@@ -1126,7 +1297,7 @@ class _CustomerSheetState extends ConsumerState<_CustomerSheet> {
                 icon: Icons.public_outlined,
               ),
             ],
-            if (flags.loyalty && !_isEditing) ...[
+            if (flags.loyalty && !_isEditing && vis('referred_by_customer_id')) ...[
               const SizedBox(height: 12),
               Row(
                 children: [
